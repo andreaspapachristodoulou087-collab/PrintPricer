@@ -646,11 +646,12 @@
 
       <div class="card">
         <h2>Reading photos</h2>
+        <p class="hint">Without a key, Print Pricer reads Bambu Studio screenshots itself, free, on this device.</p>
         <label class="field">
-          <span class="label">Anthropic API key</span>
+          <span class="label">Anthropic API key (optional)</span>
           <input type="password" id="apiKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…">
         </label>
-        <p class="hint">Photos and screenshots of slice results are read by Claude, using your own key from the <a href="https://platform.claude.com/" target="_blank" rel="noopener" class="link">Claude Console</a>. The key stays in this browser and is sent only to Anthropic. Each photo costs a few cents of API credit.</p>
+        <p class="hint">With a key from the <a href="https://platform.claude.com/" target="_blank" rel="noopener" class="link">Claude Console</a>, Claude reads your pictures instead, which also handles phone photos of a screen and other slicers. The key stays in this browser and is sent only to Anthropic. Each picture costs a few cents of API credit.</p>
       </div>
     </div>
     <div class="settings-foot">
@@ -988,9 +989,10 @@
   const drop = $('#drop');
   const fileInput = $('#fileInput');
 
-  function showImportError(message) {
+  function showImportError(message, keyLink = false) {
     const el = $('#importError');
     el.textContent = message;
+    if (message && keyLink) el.insertAdjacentHTML('beforeend', ' <button type="button" class="link" id="goToKey">add an Anthropic API key in Settings</button>.');
     el.hidden = !message;
   }
 
@@ -1205,14 +1207,16 @@
     const chosen = imported.selection === 'all' ? imported.plates : imported.plates.filter(p => p.index === imported.selection);
     const merged = new Map();
     chosen.forEach(p => p.filaments.forEach(f => {
-      const key = f.type.toLowerCase() + '|' + f.color.toLowerCase();
+      // Rows with no type (read from a screenshot) are kept apart rather than merged.
+      const key = f.type ? f.type.toLowerCase() + '|' + f.color.toLowerCase() : 'slot ' + f.slot;
       const existing = merged.get(key);
       if (existing) { existing.grams += f.grams; existing.purge += f.purge || 0; }
       else merged.set(key, { ...f, purge: f.purge || 0 });
     }));
 
     job.filaments = [...merged.values()].map(f => {
-      const t = matchFilament(f.type);
+      // With no type to go on, start from the first saved filament, as a new row does.
+      const t = f.type ? matchFilament(f.type) : settings.filaments[0];
       return {
         typeId: t ? t.id : 'custom', name: t ? t.name : '', label: f.type, color: f.color,
         grams: round2(f.grams), purge: f.purge ? round2(f.purge) : '', price: t ? t.price : '', custom: false,
@@ -1240,19 +1244,19 @@
         </div>
         <div class="plates"><div class="plate on">
           ${photoJob.thumb ? `<img src="${photoJob.thumb}" alt="">` : ''}
-          <span class="plate-main"><strong><span class="spinner" aria-hidden="true"></span>Reading the slice results…</strong><span class="hint">Claude usually takes 10 to 30 seconds.</span></span>
+          <span class="plate-main"><strong><span class="spinner" aria-hidden="true"></span>Reading the slice results…</strong><span class="hint" id="photoStatus">${esc(photoJob.status)}</span></span>
         </div></div>`;
       box.hidden = false;
       return;
     }
     if (!imported) { box.hidden = true; box.innerHTML = ''; return; }
-    const { source, fileName, plates, selection, notes } = imported;
+    const { source, reader, fileName, plates, selection, notes } = imported;
     const multi = plates.length > 1;
     const anyThumb = plates.some(p => p.thumb);
 
     const details = p => {
       const parts = [fmtHours(p.seconds / 3600), gramsText(p.grams, p.purge)];
-      if (p.filaments.length > 1) parts.push(p.filaments.map(f => `${f.type} ${gramsText(f.grams, f.purge)}`).join(', '));
+      if (p.filaments.length > 1) parts.push(p.filaments.map(f => `${f.type || 'Filament ' + f.slot} ${gramsText(f.grams, f.purge)}`).join(', '));
       if (p.objects > 1) parts.push(`${p.objects} objects`);
       return parts.join(' · ');
     };
@@ -1281,7 +1285,8 @@
       </div>
       ${multi ? '<div class="hint">Pick the plate to price, or add them all together.</div>' : ''}
       <div class="plates">${multi ? allRow() : ''}${plates.map(plateRow).join('')}</div>
-      ${source === 'photo' ? `<p class="hint read-note">Read by Claude. Check the numbers against your picture.</p>` : ''}
+      ${source === 'photo' && reader === 'claude' ? '<p class="hint read-note">Read by Claude. Check the numbers against your picture.</p>' : ''}
+      ${source === 'photo' && reader === 'device' ? '<p class="hint read-note">Read on this device. Check the numbers against your screenshot. Bambu Studio does not show filament types there, so pick each row’s filament below.</p>' : ''}
       ${notes ? `<p class="hint read-note warn">${esc(notes)}</p>` : ''}`;
     box.hidden = false;
   }
@@ -1359,7 +1364,10 @@ Fill in:
     additionalProperties: false,
   };
 
-  class PhotoError extends Error {}
+  // A message for the user; keyLink adds a link to the API key setting after it.
+  class PhotoError extends Error {
+    constructor(message, keyLink = false) { super(message); this.keyLink = keyLink; }
+  }
 
   const blobToBase64 = blob => new Promise((resolve, reject) => {
     const r = new FileReader();
@@ -1470,6 +1478,219 @@ Fill in:
     };
   }
 
+  /* ---- free reading on this device ---- */
+  // Without an API key, screenshots are read in the browser by Tesseract OCR, which downloads
+  // once (a few MB) from jsDelivr. The parsing below is shaped around Bambu Studio's
+  // "Slicing Result" panel: a Filament table (Model, and Flushed, Tower and Total columns
+  // for multi-colour prints, each "22.80 m  72.39 g"), then "Total time: 3h5m".
+  const OCR_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js';
+  const OCR_SRI = 'sha384-2BQ3U3OdKOb0Uczxqr41I9UvZkzr4V9Hv8uSzMMZAlmhsFClvdZX5wi5fDCzG+tM';
+  let ocrWorker = null; // promise of a worker, kept for the rest of the visit
+
+  function loadScript(src, integrity) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.integrity = integrity;
+      s.crossOrigin = 'anonymous';
+      s.onload = resolve;
+      s.onerror = () => { s.remove(); reject(new Error('Could not load ' + src)); };
+      document.head.append(s);
+    });
+  }
+
+  function getOcrWorker() {
+    if (!ocrWorker) {
+      ocrWorker = (async () => {
+        if (!window.Tesseract) await loadScript(OCR_URL, OCR_SRI);
+        const worker = await window.Tesseract.createWorker('eng');
+        // One block of lines, so each table row stays one line from edge to edge.
+        await worker.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1', user_defined_dpi: '300' });
+        return worker;
+      })();
+      ocrWorker.catch(() => { ocrWorker = null; });
+    }
+    return ocrWorker;
+  }
+
+  // OCR does best on large, dark-on-light grey text. Returns that canvas, plus the colour pixels
+  // at the same scale for picking up the filament swatches.
+  function ocrImage(img) {
+    const w = img.naturalWidth, h = img.naturalHeight;
+    const scale = Math.min(3, Math.max(1, 3000 / w), Math.sqrt(16e6 / (w * h)));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const colour = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const grey = new ImageData(canvas.width, canvas.height);
+    const p = colour.data, g = grey.data;
+    const lum = i => 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2];
+    let sum = 0;
+    for (let i = 0; i < p.length; i += 4) sum += lum(i);
+    const invert = sum / (p.length / 4) < 128; // Bambu Studio's dark theme
+    for (let i = 0; i < p.length; i += 4) {
+      const y = invert ? 255 - lum(i) : lum(i);
+      g[i] = g[i + 1] = g[i + 2] = y;
+      g[i + 3] = 255;
+    }
+    ctx.putImageData(grey, 0, 0);
+    return { canvas, colour };
+  }
+
+  // Bambu Studio prints lengths and weights with two decimals, but OCR easily loses the point
+  // ("2280m 7239g") and can read the "g" as a 9 ("72399"). The length settles which reading is
+  // right: 1.75 mm filament weighs 2.2 to 4.2 g per metre for any common material.
+  const twoDecimals = digits => (digits.length >= 3 ? parseFloat(digits.slice(0, -2) + '.' + digits.slice(-2)) : parseFloat(digits));
+  function readMetres(raw) {
+    const body = raw.replace(/,/g, '.').replace(/[^\d.]/g, '');
+    const dot = body.indexOf('.');
+    return (dot >= 0 ? parseFloat(body.slice(0, dot + 3)) : twoDecimals(body)) || 0;
+  }
+  function readGrams(raw, metres) {
+    const body = raw.replace(/,/g, '.').replace(/[^\d.]/g, '');
+    if (!/\d/.test(body)) return 0;
+    const dot = body.indexOf('.');
+    const literal = dot >= 0 ? parseFloat(body.slice(0, dot + 3)) : twoDecimals(body);
+    const options = [literal];
+    const digits = body.replace(/\./g, '');
+    if (!/g\s*$/i.test(raw) && digits.length >= 4) options.push(twoDecimals(digits.slice(0, -1)));
+    if (metres > 0) {
+      const fits = options.find(g => g / metres >= 2.2 && g / metres <= 4.2);
+      if (fits !== undefined) return fits;
+    }
+    return literal || 0;
+  }
+
+  // "3h5m", "1d2h", "58m12s" → seconds. OCR can turn a 1 into I or l, and a 0 into O.
+  function readDuration(text) {
+    let seconds = 0;
+    text.replace(/[Il|!]/g, '1').replace(/O/g, '0').replace(/(\d+)\s*([dhms])/gi, (_, n, unit) => {
+      seconds += +n * { d: 86400, h: 3600, m: 60, s: 1 }[unit.toLowerCase()];
+    });
+    return seconds;
+  }
+
+  // Average colour of the swatch drawn just left of a row's filament number.
+  function swatchColour(colour, indexWord) {
+    const { x0, x1, y0, y1 } = indexWord.bbox;
+    const h = y1 - y0, mid = Math.round((y0 + y1) / 2);
+    const at = (x, y) => (Math.min(colour.height - 1, Math.max(0, y)) * colour.width + Math.min(colour.width - 1, Math.max(0, x))) * 4;
+    const d = colour.data, bg = at(x1 + Math.round(h / 2), mid);
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let y = y0; y <= y1; y++) {
+      for (let x = Math.max(0, x0 - 3 * h); x < x0 - 1; x++) {
+        const i = at(x, y);
+        if (Math.abs(d[i] - d[bg]) + Math.abs(d[i + 1] - d[bg + 1]) + Math.abs(d[i + 2] - d[bg + 2]) > 90) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+      }
+    }
+    if (n < 9) return '';
+    return '#' + [r, g, b].map(v => Math.round(v / n).toString(16).padStart(2, '0')).join('');
+  }
+
+  // Turns OCR lines (with word positions) into one plate. Filament types are not shown in the
+  // panel, so they are left blank for the user to pick.
+  function plateFromOcr(lines, colour, thumb) {
+    const text = l => l.text.replace(/\s+/g, ' ').trim();
+    const headerAt = lines.findIndex(l => /\bfilament\b/i.test(l.text) && /\bmodel\b/i.test(l.text) && !/change/i.test(l.text));
+    const columns = headerAt < 0 ? [] : lines[headerAt].words.map(w => {
+      const name = /model/i.test(w.text) ? 'model' : /flush/i.test(w.text) ? 'flushed' : /tower/i.test(w.text) ? 'tower' : /total/i.test(w.text) ? 'total' : '';
+      return name && { name, x: w.bbox.x0 };
+    }).filter(Boolean);
+
+    const filaments = [];
+    if (headerAt >= 0) {
+      for (const line of lines.slice(headerAt + 1)) {
+        if (/filament change|cost\s*[:;]|time estimation|prepare time|total time|printing time|options/i.test(line.text)) break;
+        // A unit on its own belongs to the number before it: "22.80" "m" → "22.80m".
+        // OCR often reads the "g" as "¢", "¢g" or "©".
+        const toks = [];
+        line.words.forEach(w => {
+          const t = w.text.trim().replace(/[¢©]/g, 'g').replace(/(\d)q$/i, '$1g').replace(/g{2,}/gi, 'g');
+          const prev = toks[toks.length - 1];
+          if (/^[mg]$/i.test(t) && prev && /\d$/.test(prev.text)) prev.text += t;
+          else if (t) toks.push({ text: t, word: w });
+        });
+        const values = [];
+        let indexWord = null;
+        for (let i = 0; i < toks.length; i++) {
+          const t = toks[i].text;
+          if (/^\d[\d.,]*m$/i.test(t)) {
+            const metres = readMetres(t);
+            const x = toks[i].word.bbox.x0;
+            const next = toks[i + 1];
+            let grams = 0;
+            if (next && /^\d[\d.,]*[g9]?$/i.test(next.text)) { grams = readGrams(next.text, metres); i++; }
+            values.push({ x, grams });
+          } else if (/^\d[\d.,]*g$/i.test(t)) {
+            values.push({ x: toks[i].word.bbox.x0, grams: readGrams(t, 0) });
+          } else if (!values.length && /^\d{1,2}$/.test(t)) {
+            indexWord = toks[i].word;
+          }
+        }
+        if (!values.length) continue;
+
+        const order = values.length === 4 ? ['model', 'flushed', 'tower', 'total'] : values.length === 3 ? ['model', 'flushed', 'total'] : ['model', 'total'];
+        const by = { model: 0, flushed: 0, tower: 0, total: 0 };
+        values.forEach((v, i) => {
+          const col = columns.length
+            ? columns.reduce((a, b) => (Math.abs(b.x - v.x) < Math.abs(a.x - v.x) ? b : a)).name
+            : order[i] || 'total';
+          by[col] += v.grams;
+        });
+        let model = by.model, purge = by.flushed + by.tower;
+        if (!model && by.total) model = Math.max(0, by.total - purge);
+        if (!purge && by.total > model) purge = by.total - model;
+        if (!model && !purge) continue;
+        filaments.push({
+          slot: indexWord ? indexWord.text : String(filaments.length + 1),
+          type: '',
+          color: indexWord ? swatchColour(colour, indexWord) : '',
+          grams: round2(model),
+          purge: round2(purge),
+        });
+      }
+    }
+
+    const after = re => { const l = lines.find(l => re.test(l.text)); return l ? readDuration(text(l).replace(re, '')) : 0; };
+    const seconds = after(/^.*total\s*(?:estimated\s*)?time\s*[:;]?/i)
+      || after(/^.*model printing time\s*[:;]?/i) + after(/^.*prepare time\s*[:;]?/i);
+
+    if (!filaments.length && !seconds) {
+      throw new PhotoError('No slicing results were found in that screenshot. Show Bambu Studio’s Slicing Result panel with Color Scheme set to Filament, so the filament table and Total time are in view. Phone photos of a screen need Claude:', true);
+    }
+    return {
+      index: 1, seconds, filaments, objects: 0, name: '', thumb,
+      grams: filaments.reduce((t, f) => t + f.grams, 0),
+      purge: filaments.reduce((t, f) => t + f.purge, 0),
+    };
+  }
+
+  async function readOnDevice(job) {
+    const img = new Image();
+    img.src = job.thumb;
+    try { await img.decode(); }
+    catch { throw new PhotoError(`“${job.fileName}” could not be opened. Use a PNG or JPG screenshot.`); }
+    let worker;
+    try { worker = await getOcrWorker(); }
+    catch { throw new PhotoError('The free screenshot reader could not be downloaded. Check your internet connection and try again.'); }
+    if (photoJob !== job) return null;
+    setPhotoStatus(job, 'Reading the screenshot…');
+    const { canvas, colour } = ocrImage(img);
+    const { data } = await worker.recognize(canvas, {}, { blocks: true });
+    const lines = (data.blocks || []).flatMap(b => b.paragraphs.flatMap(p => p.lines));
+    return plateFromOcr(lines, colour, job.thumb);
+  }
+
+  function setPhotoStatus(job, status) {
+    if (photoJob !== job) return;
+    job.status = status;
+    const el = $('#photoStatus');
+    if (el) el.textContent = status;
+  }
+
   function cancelPhoto() {
     if (!photoJob) return;
     photoJob.controller.abort();
@@ -1478,37 +1699,40 @@ Fill in:
     photoDrop.removeAttribute('aria-busy');
   }
 
-  function showKeyNeeded() {
-    showImportError('');
-    const el = $('#importError');
-    el.innerHTML = 'Reading photos needs an Anthropic API key. <button type="button" class="link" id="goToKey">Add it in Settings</button>.';
-    el.hidden = false;
-  }
   $('#importError').addEventListener('click', e => {
     if (!e.target.closest('#goToKey')) return;
     switchTab('settings');
     $('#apiKey').focus();
   });
 
+  // With an API key, Claude reads the picture; without one, it is read for free on this device.
   async function readPhoto(file) {
     showImportError('');
-    if (!getApiKey()) { showKeyNeeded(); return; }
     clearImport();
-    const job = { fileName: file.name || 'Pasted picture', thumb: URL.createObjectURL(file), controller: new AbortController() };
+    const viaClaude = Boolean(getApiKey());
+    const job = {
+      fileName: file.name || 'Pasted picture', thumb: URL.createObjectURL(file), controller: new AbortController(),
+      status: viaClaude ? 'Claude usually takes 10 to 30 seconds.' : 'Getting the free reader ready. The first time, it downloads a few MB.',
+    };
     photoJob = job;
     photoDrop.setAttribute('aria-busy', 'true');
     renderImport();
 
-    let plate, notes;
+    let plate, notes = '';
     try {
-      const reading = await askClaude(await prepareImage(file, job.thumb), job.controller.signal);
-      plate = plateFromReading(reading, job.thumb);
-      notes = String(reading.notes || '').trim().slice(0, 300);
+      if (viaClaude) {
+        const reading = await askClaude(await prepareImage(file, job.thumb), job.controller.signal);
+        plate = plateFromReading(reading, job.thumb);
+        notes = String(reading.notes || '').trim().slice(0, 300);
+      } else {
+        plate = await readOnDevice(job);
+      }
     } catch (err) {
       if (photoJob !== job) return; // cancelled, or replaced by another picture
       cancelPhoto();
       renderImport();
-      showImportError(err instanceof PhotoError ? err.message : 'Something went wrong while reading the picture. Try again.');
+      if (err instanceof PhotoError) showImportError(err.message, err.keyLink);
+      else showImportError('Something went wrong while reading the picture. Try again.');
       return;
     }
     if (photoJob !== job) { URL.revokeObjectURL(job.thumb); return; }
@@ -1516,7 +1740,7 @@ Fill in:
     // The thumbnail now belongs to the imported result, which frees it when cleared.
     photoJob = null;
     photoDrop.removeAttribute('aria-busy');
-    imported = { source: 'photo', fileName: job.fileName, plates: [plate], selection: 1, notes };
+    imported = { source: 'photo', reader: viaClaude ? 'claude' : 'device', fileName: job.fileName, plates: [plate], selection: 1, notes };
     applyImportSelection();
     renderImport();
   }
@@ -1532,10 +1756,7 @@ Fill in:
     if (file) importFile(file);
   });
 
-  photoDrop.addEventListener('click', () => {
-    if (!getApiKey()) { showKeyNeeded(); return; }
-    photoInput.click();
-  });
+  photoDrop.addEventListener('click', () => photoInput.click());
   photoInput.addEventListener('change', () => {
     const file = photoInput.files[0];
     photoInput.value = '';
