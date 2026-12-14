@@ -113,7 +113,7 @@
     content: ""; position: fixed; z-index: -1; top: 0; left: 0; right: 0; height: 100vh; height: 100lvh;
     background-image: var(--wash); pointer-events: none;
   }
-  input, select, button { font: inherit; color: inherit; }
+  input, select, button, textarea { font: inherit; color: inherit; }
   ::selection { background: var(--accent); color: var(--accent-ink); }
 
   /* ---------- glass ---------- */
@@ -192,12 +192,13 @@
   .field.full { grid-column: 1 / -1; }
   .label { font-size: 13px; font-weight: 600; }
   .hint { font-size: 12px; color: var(--muted); }
-  input[type=text], input[type=password], input[type=number], input[type=date], input[type=search], select {
+  input[type=text], input[type=password], input[type=number], input[type=date], input[type=search], select, textarea {
     width: 100%; height: 40px; padding: 0 12px;
     border: 1px solid var(--hairline-strong); border-radius: var(--radius-sm); background: var(--field);
     box-shadow: inset 0 1px 1px rgba(16, 24, 40, .04);
     transition: border-color .15s, background-color .15s;
   }
+  textarea { height: auto; min-height: 64px; padding: 9px 12px; line-height: 1.4; resize: vertical; }
   select {
     -webkit-appearance: none; appearance: none; padding-right: 30px; cursor: pointer;
     background-image: var(--chevron); background-repeat: no-repeat; background-position: right 11px center;
@@ -205,8 +206,8 @@
   select option { background: var(--menu); color: var(--text); }
   input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-  input:focus-visible, select:focus-visible, button:focus-visible, .drop:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  input:focus-visible, select:focus-visible { border-color: var(--accent); }
+  input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, .drop:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: var(--accent); }
   .unit { position: relative; display: block; min-width: 0; }
   .unit input { padding-right: 46px; }
   .unit em { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 13px; color: var(--muted); pointer-events: none; }
@@ -222,6 +223,7 @@
     transition: transform .15s, filter .15s, background-color .15s;
   }
   .btn:hover { background: var(--thumb); }
+  .btn:disabled { opacity: .5; cursor: default; }
   .btn:active { transform: scale(.97); }
   .btn.primary {
     border-color: transparent; color: var(--accent-ink);
@@ -327,8 +329,9 @@
   .breakdown .share { color: var(--muted); font-size: 13px; }
   .breakdown tr.sum td { font-weight: 650; border-top: 1.5px solid var(--hairline-strong); }
   .breakdown tr.final td { font-weight: 700; font-size: 16px; border-top: 1.5px solid var(--hairline-strong); }
-  .save-row { display: flex; gap: 8px; margin-top: 16px; }
+  .save-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
   .save-row .primary { flex: 1; }
+  .btn svg { width: 17px; height: 17px; margin-right: 7px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
   /* ---------- history ---------- */
   .toolbar { display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
@@ -345,6 +348,7 @@
   .history td.amount { font-weight: 650; }
   .history td.actions { text-align: right; white-space: nowrap; padding-right: 0; }
   .history td.actions .btn + .btn { margin-left: 6px; }
+  .history .q-no { display: block; font-size: 12px; color: var(--muted); }
   .empty { margin: 28px 0 14px; text-align: center; color: var(--muted); }
 
   /* ---------- settings ---------- */
@@ -353,6 +357,40 @@
   .wear-out { margin: 14px 0 0; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--fill); font-size: 14px; }
   .settings-foot { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 0 4px; }
   .settings-foot .btn { margin-left: auto; }
+  .card.wide { grid-column: 1 / -1; }
+  .card-intro { margin: -8px 0 14px; }
+  .fields.three { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 14px; }
+  .logo-row { display: flex; align-items: center; gap: 10px; }
+  /* Logos are made for white paper, so the preview sits on white in dark mode too. */
+  .logo-box {
+    display: grid; place-items: center; flex: none; width: 112px; height: 52px; padding: 6px; overflow: hidden;
+    border: 1px solid var(--hairline-strong); border-radius: var(--radius-sm); background: #fff; color: #667085; font-size: 12px;
+  }
+  .logo-box img { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+  /* ---------- customer quote ---------- */
+  dialog.sheet {
+    width: min(620px, calc(100vw - 24px)); max-width: none; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px);
+    padding: 0; border: 0; border-radius: var(--radius); background: var(--solid); color: var(--text);
+    box-shadow: var(--shadow-float); overflow: hidden;
+  }
+  dialog.sheet[open] { display: flex; flex-direction: column; animation: rise .32s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes rise { from { transform: translateY(14px); opacity: 0; } }
+  dialog.sheet::backdrop { background: rgba(16, 11, 8, .42); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+  .sheet-head { display: flex; align-items: center; gap: 10px; padding: 14px 12px 12px 20px; }
+  .sheet-head h2 { flex: 1; margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+  .sheet-body { flex: 1; min-height: 0; overflow: auto; padding: 0 20px 4px; }
+  .sheet-body .notice { margin: 0 0 12px; }
+  .notice.tip { background: var(--accent-soft); font-size: 13px; }
+  .paper {
+    display: block; width: 100%; height: auto; min-height: 200px; border-radius: 4px; background: #fff;
+    box-shadow: 0 0 0 1px var(--hairline-strong), 0 12px 32px -14px rgba(0, 0, 0, .4);
+  }
+  .paper[aria-busy="true"] { opacity: .4; }
+  .sheet-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 16px 20px 18px; border-top: 1px solid var(--hairline); margin-top: 12px; }
+  .sheet-actions .primary { flex: 1; }
+  .sheet-actions .hint { flex-basis: 100%; margin: 2px 0 0; }
+  .nowrap { white-space: nowrap; }
 
   #toast {
     position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px) scale(.96); opacity: 0; pointer-events: none;
@@ -368,7 +406,7 @@
     .for-touch { display: inline; }
     .for-mouse { display: none; }
     /* iOS zooms the page when a focused field's text is under 16px. */
-    input[type=text], input[type=password], input[type=number], input[type=date], input[type=search], select { font-size: 16px; }
+    input[type=text], input[type=password], input[type=number], input[type=date], input[type=search], select, textarea { font-size: 16px; }
     input[type=date] { -webkit-appearance: none; appearance: none; min-width: 0; }
     input[type=date]::-webkit-date-and-time-value { text-align: left; }
     .btn.small { height: 36px; }
@@ -407,7 +445,19 @@
     main { padding: 16px 12px calc(100px + env(safe-area-inset-bottom)); }
     #toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
     .card { padding: 16px; }
-    .fields { grid-template-columns: 1fr; }
+    .fields, .fields.three { grid-template-columns: 1fr; }
+    .save-row .primary { flex-basis: 100%; }
+    .save-row .btn:not(.primary) { flex: 1; }
+    /* On a phone the quote opens as a sheet from the bottom of the screen. */
+    dialog.sheet {
+      width: 100vw; max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px); margin: auto 0 0;
+      border-radius: 22px 22px 0 0;
+    }
+    dialog.sheet[open] { animation-name: sheet-up; }
+    @keyframes sheet-up { from { transform: translateY(40px); opacity: 0; } }
+    .sheet-body { padding: 0 14px 4px; }
+    .sheet-actions { padding: 14px 14px max(16px, env(safe-area-inset-bottom)); }
+    .sheet-actions .btn { flex: 1; }
     .import-row { gap: 10px; }
     .import-row .drop { flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; }
     .import-row .drop svg { width: 40px; height: 40px; padding: 8px; }
@@ -574,14 +624,15 @@
         </div>
 
         <div class="card">
-          <h2>Save quote</h2>
+          <h2>Quote details</h2>
           <div class="fields">
             <label class="field full"><span class="label">Item name</span><input type="text" data-job="item" autocomplete="off"></label>
             <label class="field"><span class="label">Customer</span><input type="text" data-job="customer" autocomplete="off"></label>
             <label class="field"><span class="label">Date</span><input type="date" data-job="date"></label>
           </div>
           <div class="save-row">
-            <button type="button" class="btn primary" id="saveQuote">Save quote</button>
+            <button type="button" class="btn primary" id="customerQuote"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>Customer quote</button>
+            <button type="button" class="btn" id="saveQuote">Save quote</button>
             <button type="button" class="btn" id="clearJob">Clear</button>
           </div>
         </div>
@@ -653,6 +704,31 @@
         </label>
         <p class="hint">With a key from the <a href="https://platform.claude.com/" target="_blank" rel="noopener" class="link">Claude Console</a>, Claude reads your pictures instead, which also handles phone photos of a screen and other slicers. The key stays in this browser and is sent only to Anthropic. Each picture costs a few cents of API credit.</p>
       </div>
+
+      <div class="card wide" id="businessCard">
+        <h2>Customer quotes</h2>
+        <p class="hint card-intro">Shown on the PDF and image you send to customers.</p>
+        <div class="fields">
+          <label class="field"><span class="label">Business name</span><input type="text" data-biz="name" autocomplete="organization"></label>
+          <div class="field">
+            <span class="label">Logo</span>
+            <div class="logo-row">
+              <span class="logo-box" id="logoBox"></span>
+              <button type="button" class="btn small" id="chooseLogo">Choose image</button>
+              <button type="button" class="btn small quiet" id="removeLogo">Remove</button>
+            </div>
+            <input type="file" id="logoInput" accept="image/*" hidden>
+          </div>
+          <label class="field"><span class="label">Contact details</span><textarea data-biz="contact" rows="3" placeholder="Phone, email, website or Instagram. One per line."></textarea></label>
+          <label class="field"><span class="label">Payment details</span><textarea data-biz="payment" rows="3" placeholder="e.g. Bank transfer to IBAN …, or cash on collection."></textarea></label>
+          <label class="field full"><span class="label">Terms</span><textarea data-biz="terms" rows="2" placeholder="e.g. Printing starts once you accept the quote. Colours can look slightly different from your screen."></textarea></label>
+        </div>
+        <div class="fields three">
+          <label class="field"><span class="label">VAT</span><span class="unit"><input type="number" min="0" step="any" inputmode="decimal" data-biz="vatRate"><em>%</em></span><span class="hint">Added on top of the price. 0 for none.</span></label>
+          <label class="field"><span class="label">Quote valid for</span><span class="unit"><input type="number" min="0" step="1" inputmode="numeric" data-biz="validDays"><em>days</em></span><span class="hint">0 to leave out the date.</span></label>
+          <label class="field"><span class="label">Next quote number</span><input type="number" min="1" step="1" inputmode="numeric" data-biz="nextNumber"><span class="hint" id="nextNumberHint"></span></label>
+        </div>
+      </div>
     </div>
     <div class="settings-foot">
       <span class="hint">Rates are saved automatically in this browser.</span>
@@ -660,6 +736,23 @@
     </div>
   </section>
 </main>
+
+<dialog id="quoteDialog" class="sheet" aria-labelledby="quoteDialogTitle">
+  <div class="sheet-head">
+    <h2 id="quoteDialogTitle">Customer quote</h2>
+    <button type="button" class="icon-btn" id="closeQuote" aria-label="Close">×</button>
+  </div>
+  <div class="sheet-body">
+    <p class="notice tip" id="quoteTip" hidden>Add your business name, logo and payment details in <button type="button" class="link" id="goToBusiness">Settings</button> to show them on the quote.</p>
+    <img class="paper" id="quotePaper" alt="">
+  </div>
+  <div class="sheet-actions">
+    <button type="button" class="btn primary" id="quotePdf">Download PDF</button>
+    <button type="button" class="btn" id="quotePng">Download image</button>
+    <button type="button" class="btn" id="quoteCopy" hidden>Copy image</button>
+    <p class="hint" id="quoteSaveNote"></p>
+  </div>
+</dialog>
 
 <div id="toast" role="status" aria-live="polite"></div>
 
@@ -672,8 +765,17 @@
     settings: 'printPricer.settings.v1',
     quotes: 'printPricer.quotes.v1',
     draft: 'printPricer.draft.v1',
-    // Kept apart from the rates, so "Reset to defaults" does not wipe it.
+    // Kept apart from the rates, so "Reset to defaults" does not wipe them.
     apiKey: 'printPricer.anthropicKey.v1',
+    business: 'printPricer.business.v1',
+  };
+
+  // What customer quotes show about the business, and how they are numbered and taxed.
+  const DEFAULT_BUSINESS = {
+    name: '', logo: '', contact: '', payment: '', terms: '',
+    vatRate: 19,   // % added on top of the price
+    validDays: 30, // the quote's "valid until" date is this many days after its date
+    nextNumber: 1, // the next saved quote is Q-0001
   };
 
   // Starting rates. Everything here is editable in the Settings tab.
@@ -791,6 +893,23 @@
   let quotes = loadJSON(KEYS.quotes, []);
   if (!Array.isArray(quotes)) quotes = [];
   let shownQuotes = [];
+
+  function loadBusiness() {
+    const saved = loadJSON(KEYS.business, null);
+    return { ...DEFAULT_BUSINESS, ...(saved && typeof saved === 'object' ? saved : {}) };
+  }
+  let business = loadBusiness();
+  const saveBusiness = () => saveJSON(KEYS.business, business);
+  const nextNumber = () => Math.max(1, Math.floor(num(business.nextNumber)));
+  const quoteNo = n => 'Q-' + String(n).padStart(4, '0');
+  // Hands out the next quote number and moves the counter on.
+  function takeNumber() {
+    const n = nextNumber();
+    business.nextNumber = n + 1;
+    saveBusiness();
+    renderNextNumber();
+    return quoteNo(n);
+  }
 
   let imported = null; // { source: '3mf' | 'photo', fileName, plates: [...], selection: 'all' | plateIndex, notes }
   let photoJob = null; // { fileName, thumb, controller } while a picture is being read
@@ -1796,19 +1915,19 @@ Fill in:
     const terms = $('#historySearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const sorted = [...quotes].sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.created || 0) - (a.created || 0));
     shownQuotes = sorted.filter(q => {
-      const haystack = `${q.date} ${displayDate(q.date)} ${q.customer} ${q.item}`.toLowerCase();
+      const haystack = `${q.date} ${displayDate(q.date)} ${q.number || ''} ${q.customer} ${q.item}`.toLowerCase();
       return terms.every(t => haystack.includes(t));
     });
 
     $('#historyBody').innerHTML = shownQuotes.map(q => `<tr data-id="${esc(q.id)}">
-        <td class="c-date">${esc(displayDate(q.date))}</td>
+        <td class="c-date">${esc(displayDate(q.date))}${q.number ? `<span class="q-no">${esc(q.number)}</span>` : ''}</td>
         <td class="c-customer">${esc(q.customer) || '<span class="hint">–</span>'}</td>
         <td class="c-item">${esc(q.item)}</td>
         <td class="num c-qty">${esc(q.qty)}</td>
         <td class="num c-each" data-qty="${esc(q.qty)}">${fmt(num(q.perItem))}</td>
         <td class="num amount c-total">${fmt(num(q.total))}</td>
         <td class="actions">
-          <button type="button" class="btn small" data-act="load" title="Open in the calculator, using your current rates">Open</button><button type="button" class="btn small" data-act="delete">Delete</button>
+          <button type="button" class="btn small" data-act="load" title="Open in the calculator, using your current rates">Open</button><button type="button" class="btn small" data-act="send" title="Customer quote, as a PDF or image">PDF</button><button type="button" class="btn small" data-act="delete">Delete</button>
         </td>
       </tr>`).join('');
 
@@ -1824,16 +1943,43 @@ Fill in:
     $('#historyCount').textContent = quotes.length ? quotes.length : '';
   }
 
-  function saveQuote() {
+  // Says why the current job cannot be quoted yet, or returns its price.
+  function readyToQuote() {
     const r = calculate(job, settings);
     if (!String(job.item).trim()) {
       toast('Give the item a name first');
       $('[data-job="item"]').focus();
-      return;
+      return null;
     }
-    if (r.total <= 0) { toast('Nothing to price yet. Add filament or print time.'); return; }
-    quotes.unshift({
+    if (r.total <= 0) { toast('Nothing to price yet. Add filament or print time.'); return null; }
+    return r;
+  }
+
+  // A saved quote is the same job if its inputs and price match, so saving twice does not make a duplicate.
+  const sameJob = (q, r) => q.total === r.total && JSON.stringify(q.job) === JSON.stringify(job);
+
+  // The cost split behind the customer's simple breakdown. Stored with the quote,
+  // so later changes to the rates do not change a quote that was already sent.
+  function costParts(j, r, s) {
+    const designHours = num(j.designH) + num(j.designM) / 60;
+    const design = Math.min(r.labour, designHours * num(s.labourRate));
+    const parts = { material: r.material + r.purge, printing: r.electricity + r.wear + r.failure, design, post: r.labour - design, extras: r.extras };
+    for (const k in parts) parts[k] = Math.round(parts[k] * 10000) / 10000;
+    return parts;
+  }
+
+  function saveQuote({ quiet = false } = {}) {
+    const r = readyToQuote();
+    if (!r) return null;
+    const existing = quotes.find(q => sameJob(q, r));
+    if (existing) {
+      if (!quiet) toast(existing.number ? `Already saved as ${existing.number}` : 'Already saved');
+      return existing;
+    }
+    const n = nextNumber();
+    const q = {
       id: uid(), created: Date.now(),
+      number: quoteNo(n),
       date: job.date || todayISO(),
       customer: String(job.customer).trim(),
       item: String(job.item).trim(),
@@ -1843,15 +1989,19 @@ Fill in:
       grams: round2(r.grams),
       purgeGrams: round2(r.purgeGrams),
       printHours: round2(r.printHours),
+      parts: costParts(job, r, settings),
       job: clone(job),
-    });
+    };
+    quotes.unshift(q);
     if (!saveJSON(KEYS.quotes, quotes)) {
       quotes.shift();
       toast('Could not save. Browser storage is blocked or full.');
-      return;
+      return null;
     }
+    takeNumber();
     renderHistory();
-    toast('Quote saved to history');
+    toast(`Quote ${q.number} saved to history`);
+    return q;
   }
 
   function exportCsv() {
@@ -1859,17 +2009,19 @@ Fill in:
     // Text that starts with = + - @ would be run as a formula by spreadsheet apps, so it is prefixed.
     const text = v => { const s = String(v ?? ''); return /^[=+\-@\t\r]/.test(s) ? "'" + s : s; };
     const cell = v => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const head = ['Date', 'Customer', 'Item', 'Quantity', 'Price per item (EUR)', 'Total (EUR)', 'Filament (g)', 'Purge (g)', 'Print time (h)'];
+    const head = ['Date', 'Quote no.', 'Customer', 'Item', 'Quantity', 'Price per item (EUR)', 'Total (EUR)', 'Filament (g)', 'Purge (g)', 'Print time (h)'];
     const lines = shownQuotes.map(q => [
-      q.date, text(q.customer), text(q.item), q.qty,
+      q.date, q.number || '', text(q.customer), text(q.item), q.qty,
       num(q.perItem).toFixed(2), num(q.total).toFixed(2), num(q.grams).toFixed(1), num(q.purgeGrams).toFixed(1), num(q.printHours).toFixed(2),
     ].map(cell).join(','));
     const blob = new Blob(['﻿' + [head.join(','), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const name = `print-quotes-${todayISO()}.csv`;
+    deliverFile(blob, `print-quotes-${todayISO()}.csv`, 'text/csv');
+  }
 
-    // On a phone the share sheet (Save to Files, Mail, Numbers) is more reliable than a download link.
+  // On a phone the share sheet (Save to Files, Mail, WhatsApp) is more reliable than a download link.
+  function deliverFile(blob, name, type = blob.type) {
     if (isTouch && navigator.canShare) {
-      const file = new File([blob], name, { type: 'text/csv' });
+      const file = new File([blob], name, { type });
       if (navigator.canShare({ files: [file] })) {
         navigator.share({ files: [file] }).catch(err => { if (!err || err.name !== 'AbortError') downloadBlob(blob, name); });
         return;
@@ -1882,13 +2034,441 @@ Fill in:
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = name;
-    document.body.append(a);
+    // While a dialog is open the rest of the page is inert, so the link goes inside the dialog.
+    (document.querySelector('dialog[open]') || document.body).append(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
-  $('#saveQuote').addEventListener('click', saveQuote);
+  /* ---------------- customer quote ---------------- */
+  // The quote is drawn on a canvas as an A4 page measured in points, then saved as a PNG or
+  // placed in a one-page PDF. Drawing it here keeps the two files identical, and any language
+  // the browser can show (Greek names, for one) appears on both.
+  const PAGE = { w: 595.28, h: 841.89, margin: 48 };
+  const PAPER = { text: '#14181f', muted: '#667085', rule: '#e4e7ec', band: '#f4f5f7', accent: '#ea580c', soft: '#fff1e6' };
+  const PAPER_FONT = '"Helvetica Neue", Helvetica, Arial, "Segoe UI", Roboto, sans-serif';
+  const PNG_SCALE = 3;        // 1786 px wide
+  const PDF_SCALE = 300 / 72; // 300 dpi
+
+  let quoteView = null; // { quote, isDraft, number, doc, fileName, png, pdf, url } while the quote dialog is open
+
+  const longDate = iso => {
+    const d = new Date(iso + 'T00:00:00');
+    return Number.isNaN(d.getTime()) ? (iso || '') : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  };
+  const addDays = (iso, days) => {
+    const d = new Date(iso + 'T00:00:00');
+    if (Number.isNaN(d.getTime())) return '';
+    d.setDate(d.getDate() + days);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  // What the customer sees: the price split into a few plain lines. The margin and any
+  // minimum-order top-up are spread over the lines in proportion, so the lines add up to the price.
+  function quoteDoc(q, number) {
+    const j = normaliseJob(q.job ? clone(q.job) : null);
+    const r = calculate(j, settings);
+    const parts = q.parts || costParts(j, r, settings);
+    const qty = Math.max(1, Math.floor(num(q.qty)));
+    const subtotal = round2(num(q.total));
+    const grams = num(q.grams ?? r.grams), purge = num(q.purgeGrams ?? r.purgeGrams), hours = num(q.printHours ?? r.printHours);
+    const designHours = num(j.designH) + num(j.designM) / 60;
+    const postHours = (num(j.postH) + num(j.postM) / 60) * qty;
+    const names = [...new Set(j.filaments
+      .filter(f => num(f.grams) + num(f.purge) > 0)
+      .map(f => (settings.filaments.find(t => t.id === f.typeId) || {}).name || f.label || '')
+      .filter(Boolean))];
+
+    let lines = [
+      { label: 'Material', sub: [grams ? `${fmtNum(grams)} g ${names.join(', ')}`.trim() : '', purge ? `+ ${fmtNum(purge)} g purged at colour changes` : ''].filter(Boolean).join(' '), cost: parts.material },
+      { label: 'Printing', sub: hours ? `${fmtHours(hours)} of printer time` : '', cost: parts.printing },
+      { label: 'Design work', sub: designHours ? fmtHours(designHours) : '', cost: parts.design },
+      { label: 'Finishing', sub: postHours ? fmtHours(postHours) : '', cost: parts.post },
+      { label: 'Extras', sub: '', cost: parts.extras },
+    ].filter(l => num(l.cost) > 0);
+    if (!lines.length) lines = [{ label: '3D printing', sub: '', cost: 1 }];
+    const sum = lines.reduce((t, l) => t + l.cost, 0);
+    lines.forEach(l => { l.amount = round2(l.cost / sum * subtotal); });
+    const drift = round2(subtotal - lines.reduce((t, l) => t + l.amount, 0));
+    if (drift) { const top = lines.reduce((a, b) => (b.amount > a.amount ? b : a)); top.amount = round2(top.amount + drift); }
+
+    const vatRate = num(business.vatRate);
+    const vat = round2(subtotal * vatRate / 100);
+    const total = round2(subtotal + vat);
+    const date = q.date || todayISO();
+    const validDays = Math.floor(num(business.validDays));
+    return {
+      number, date: longDate(date), valid: validDays ? longDate(addDays(date, validDays)) : '',
+      customer: String(q.customer || '').trim(), item: String(q.item || '').trim(), qty,
+      lines, subtotal, vatRate, vat, total, perItem: total / qty,
+      name: String(business.name || '').trim(), contact: String(business.contact || '').trim(),
+      payment: String(business.payment || '').trim(), terms: String(business.terms || '').trim(),
+    };
+  }
+
+  // Draws the quote on a context measured in points. Returns how far down the content reaches.
+  function paintQuote(ctx, d, logo, pageH) {
+    const W = PAGE.w, M = PAGE.margin, R = W - M;
+    const tracking = 'letterSpacing' in ctx;
+    const set = (size, weight = 400, color = PAPER.text, track = 0) => {
+      ctx.font = `${weight} ${size}px ${PAPER_FONT}`;
+      ctx.fillStyle = color;
+      if (tracking) ctx.letterSpacing = track + 'px';
+    };
+    const put = (s, x, y, align = 'left') => { ctx.textAlign = align; ctx.fillText(s, x, y); };
+    // Splits text into lines that fit `width`, keeping the writer's own line breaks.
+    const wrap = (s, width) => {
+      const out = [];
+      for (const chunk of String(s).split(/\r?\n/)) {
+        let line = '';
+        for (const word of chunk.trim().split(/\s+/).filter(Boolean)) {
+          const joined = line ? line + ' ' + word : word;
+          if (ctx.measureText(joined).width <= width) { line = joined; continue; }
+          if (line) out.push(line);
+          // A word too long for the column is broken where it reaches the edge.
+          let chars = [...word];
+          while (chars.length > 1 && ctx.measureText(chars.join('')).width > width) {
+            let n = chars.length - 1;
+            while (n > 1 && ctx.measureText(chars.slice(0, n).join('')).width > width) n--;
+            out.push(chars.slice(0, n).join(''));
+            chars = chars.slice(n);
+          }
+          line = chars.join('');
+        }
+        out.push(line);
+      }
+      while (out.length && !out[0]) out.shift();
+      while (out.length && !out[out.length - 1]) out.pop();
+      return out;
+    };
+    // Draws wrapped text from the top `y`; returns the y below its last line.
+    const para = (s, x, y, width, lead) => {
+      const lines = wrap(s, width);
+      lines.forEach((l, i) => put(l, x, y + i * lead));
+      return y + lines.length * lead;
+    };
+    const label = (s, x, y, align = 'left') => {
+      set(7.5, 700, PAPER.muted, 0.9);
+      put(s.toUpperCase(), x + (align === 'right' && tracking ? 0.9 : 0), y, align);
+    };
+    const box = (x, y, w, h, r, color) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h);
+      ctx.fill();
+    };
+    const rule = (x1, x2, y) => { ctx.fillStyle = PAPER.rule; ctx.fillRect(x1, y, x2 - x1, 0.75); };
+
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, W, pageH);
+    ctx.fillStyle = PAPER.accent;
+    ctx.fillRect(0, 0, W, 6);
+
+    // Header: the business on the left, the quote's number and dates on the right.
+    let yl = M;
+    if (logo && logo.naturalWidth && logo.naturalHeight) {
+      const s = Math.min(170 / logo.naturalWidth, 60 / logo.naturalHeight);
+      const lw = logo.naturalWidth * s, lh = logo.naturalHeight * s;
+      ctx.drawImage(logo, M, yl, lw, lh);
+      yl += lh + 14;
+    }
+    if (d.name) { set(16, 700); yl = para(d.name, M, yl, 270, 20) + 3; }
+    if (d.contact) { set(9.5, 400, PAPER.muted); yl = para(d.contact, M, yl, 270, 13.5); }
+
+    let yr = M;
+    set(24, 700, PAPER.accent, 2);
+    put('QUOTE', R + (tracking ? 2 : 0), yr, 'right');
+    yr += 40;
+    const meta = [['Quote no.', d.number], ['Date', d.date]];
+    if (d.valid) meta.push(['Valid until', d.valid]);
+    for (const [k, v] of meta) {
+      set(9.5, 400, PAPER.muted); put(k, R - 175, yr);
+      set(9.5, 600); put(v, R, yr, 'right');
+      yr += 15;
+    }
+
+    let y = Math.max(yl, yr) + 20;
+    rule(M, R, y);
+    y += 20;
+
+    // Who it is for, and what.
+    const info = [];
+    if (d.customer) info.push(['Prepared for', d.customer, '']);
+    info.push(['Item', d.item, d.qty > 1 ? `Quantity: ${d.qty}` : '']);
+    const colW = (R - M - 32) / 2;
+    let below = y;
+    info.forEach(([k, v, sub], i) => {
+      const x = M + i * (colW + 32);
+      label(k, x, y);
+      set(12.5, 700);
+      let yy = para(v, x, y + 14, colW, 17);
+      if (sub) { set(9.5, 400, PAPER.muted); yy = para(sub, x, yy + 2, colW, 13); }
+      below = Math.max(below, yy);
+    });
+    y = below + 22;
+
+    // The breakdown.
+    box(M, y, R - M, 26, 5, PAPER.band);
+    label('Description', M + 12, y + 9.5);
+    label('Amount', R - 12, y + 9.5, 'right');
+    y += 26;
+    for (const l of d.lines) {
+      y += 11;
+      set(10.5, 600); put(l.label, M + 12, y);
+      set(10.5, 400); put(fmt(l.amount), R - 12, y, 'right');
+      y += 15;
+      if (l.sub) { set(9, 400, PAPER.muted); y = para(l.sub, M + 12, y, R - M - 150, 12.5); }
+      y += 9;
+      rule(M, R, y);
+    }
+
+    // Totals.
+    y += 16;
+    const tx = R - 250;
+    if (d.vatRate > 0) {
+      set(10, 400, PAPER.muted); put('Subtotal', tx + 12, y);
+      set(10); put(fmt(d.subtotal), R - 12, y, 'right');
+      y += 18;
+      set(10, 400, PAPER.muted); put(`VAT ${fmtNum(d.vatRate)}%`, tx + 12, y);
+      set(10); put(fmt(d.vat), R - 12, y, 'right');
+      y += 22;
+    }
+    box(tx, y, R - tx, 42, 8, PAPER.soft);
+    set(11.5, 700); put('Total', tx + 12, y + 15);
+    set(19, 700, PAPER.accent); put(fmt(d.total), R - 12, y + 11.5, 'right');
+    y += 42;
+    if (d.qty > 1) {
+      y += 8;
+      set(9, 400, PAPER.muted); put(`${fmt(d.perItem)} per item${d.vatRate > 0 ? ', including VAT' : ''}`, R - 12, y, 'right');
+      y += 12;
+    }
+
+    // Payment details and terms, side by side when there are both.
+    const notes = [['Payment', d.payment], ['Terms', d.terms]].filter(n => n[1]);
+    if (notes.length) {
+      y += 28;
+      let yn = y;
+      notes.forEach(([k, v], i) => {
+        const x = M + i * (colW + 32);
+        label(k, x, y);
+        set(9.5); yn = Math.max(yn, para(v, x, y + 15, notes.length > 1 ? colW : R - M, 13.5));
+      });
+      y = yn;
+    }
+
+    // Footer: the business again, for whoever prints it.
+    const foot = [d.name, ...d.contact.split(/\r?\n/)].map(s => s.trim()).filter(Boolean).join('   ·   ');
+    if (foot) {
+      set(8.5);
+      const lines = wrap(foot, R - M).slice(0, 3);
+      const top = pageH - 30 - lines.length * 12;
+      rule(M, R, top - 12);
+      set(8.5, 400, PAPER.muted);
+      lines.forEach((l, i) => put(l, W / 2, top + i * 12, 'center'));
+    }
+    return y;
+  }
+
+  // Renders the quote at `scale` pixels per point. A long quote makes the page taller than A4.
+  function drawQuote(d, logo, scale) {
+    const probe = document.createElement('canvas').getContext('2d');
+    const pageH = Math.max(PAGE.h, Math.ceil(paintQuote(probe, d, logo, PAGE.h) + 96));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(PAGE.w * scale);
+    canvas.height = Math.round(pageH * scale);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.scale(scale, scale);
+    paintQuote(ctx, d, logo, pageH);
+    return { canvas, pageH };
+  }
+
+  const canvasBlob = (canvas, type, quality) => new Promise((resolve, reject) => {
+    canvas.toBlob(b => (b ? resolve(b) : reject(new Error('The quote could not be drawn.'))), type, quality);
+  });
+
+  // A one-page PDF holding the page as a picture: lossless where the browser can compress, otherwise a fine JPEG.
+  async function pdfFromCanvas(canvas, wPt, hPt, title) {
+    let data, filter;
+    if (window.CompressionStream) {
+      const px = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      const rgb = new Uint8Array(canvas.width * canvas.height * 3);
+      for (let i = 0, k = 0; i < px.length; i += 4) { rgb[k++] = px[i]; rgb[k++] = px[i + 1]; rgb[k++] = px[i + 2]; }
+      const stream = new Blob([rgb]).stream().pipeThrough(new CompressionStream('deflate'));
+      data = new Uint8Array(await new Response(stream).arrayBuffer());
+      filter = '/FlateDecode';
+    } else {
+      data = new Uint8Array(await (await canvasBlob(canvas, 'image/jpeg', 0.95)).arrayBuffer());
+      filter = '/DCTDecode';
+    }
+
+    const enc = new TextEncoder();
+    const chunks = [], offsets = [];
+    let size = 0;
+    const add = part => { const b = typeof part === 'string' ? enc.encode(part) : part; chunks.push(b); size += b.length; };
+    const obj = (n, body) => { offsets[n] = size; add(`${n} 0 obj\n${body}\nendobj\n`); };
+    // Text outside plain ASCII is written as UTF-16 with a byte-order mark.
+    const pdfText = s => { let hex = 'FEFF'; for (let i = 0; i < s.length; i++) hex += s.charCodeAt(i).toString(16).padStart(4, '0'); return `<${hex}>`; };
+    const p2 = n => String(n).padStart(2, '0');
+    const now = new Date();
+    const stamp = `D:${now.getFullYear()}${p2(now.getMonth() + 1)}${p2(now.getDate())}${p2(now.getHours())}${p2(now.getMinutes())}${p2(now.getSeconds())}`;
+    const w = +wPt.toFixed(2), h = +hPt.toFixed(2);
+    const show = `q ${w} 0 0 ${h} 0 0 cm /Im0 Do Q`;
+
+    add('%PDF-1.4\n');
+    add(new Uint8Array([0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a])); // marks the file as binary
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+    obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`);
+    offsets[4] = size;
+    add(`4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter ${filter} /Length ${data.length} >>\nstream\n`);
+    add(data);
+    add('\nendstream\nendobj\n');
+    obj(5, `<< /Length ${show.length} >>\nstream\n${show}\nendstream`);
+    obj(6, `<< /Title ${pdfText(title)} /Producer (Print Pricer) /CreationDate (${stamp}) >>`);
+    const xref = size;
+    add(`xref\n0 7\n0000000000 65535 f \n${offsets.slice(1).map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}`);
+    add(`trailer\n<< /Size 7 /Root 1 0 R /Info 6 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    return new Blob(chunks, { type: 'application/pdf' });
+  }
+
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('The picture could not be opened.'));
+      img.src = src;
+    });
+  }
+
+  // Quote numbers are kept on one line, so "Q-0001" does not break at its hyphen.
+  const quoteNote = text => { $('#quoteSaveNote').innerHTML = esc(text).replace(/Q-\d+/g, '<span class="nowrap">$&</span>'); };
+
+  // `isDraft`: the quote is the job on the Quote tab and is not in History yet.
+  async function openQuoteDialog(q, isDraft) {
+    const dialog = $('#quoteDialog');
+    const paper = $('#quotePaper');
+    const number = q.number || quoteNo(nextNumber());
+    const doc = quoteDoc(q, number);
+    const view = quoteView = { quote: q, isDraft, number, doc };
+    view.fileName = ['Quote', number, doc.customer].filter(Boolean).join(' ')
+      .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+    const title = `Quote ${number}${doc.customer ? ' for ' + doc.customer : ''}`;
+
+    paper.removeAttribute('src');
+    paper.setAttribute('aria-busy', 'true');
+    paper.alt = `${title}: ${doc.item}${doc.qty > 1 ? ' × ' + doc.qty : ''}, total ${fmt(doc.total)}${doc.vatRate > 0 ? ' including VAT' : ''}.`;
+    $('#quoteTip').hidden = !!(business.name || business.logo);
+    const share = isTouch && !!navigator.canShare;
+    $('#quotePdf').textContent = share ? 'Share PDF' : 'Download PDF';
+    $('#quotePng').textContent = share ? 'Share image' : 'Download image';
+    $('#quoteCopy').hidden = isTouch || !window.ClipboardItem || !(navigator.clipboard && navigator.clipboard.write);
+    quoteNote(isDraft ? `Downloading or sharing it saves the quote to History as ${number}.`
+      : q.number ? '' : `Downloading or sharing it gives this quote the number ${number}.`);
+    const buttons = $$('.sheet-actions .btn');
+    buttons.forEach(b => { b.disabled = true; });
+    if (!dialog.open) dialog.showModal();
+
+    const logo = business.logo ? await loadImage(business.logo).catch(() => null) : null;
+    if (quoteView !== view) return;
+    view.png = canvasBlob(drawQuote(doc, logo, PNG_SCALE).canvas, 'image/png');
+    // The PDF is drawn after the preview has had a moment to show.
+    view.pdf = new Promise(r => setTimeout(r, 60)).then(() => {
+      const { canvas, pageH } = drawQuote(doc, logo, PDF_SCALE);
+      return pdfFromCanvas(canvas, PAGE.w, pageH, title).finally(() => { canvas.width = canvas.height = 0; });
+    });
+    // Each button waits for its file, so a tap can open the share sheet at once
+    // (phones allow it only straight after the tap).
+    const pdfButton = $('#quotePdf');
+    view.png.then(blob => {
+      if (quoteView !== view) return;
+      view.url = URL.createObjectURL(blob);
+      paper.src = view.url;
+      paper.removeAttribute('aria-busy');
+      buttons.forEach(b => { if (b !== pdfButton) b.disabled = false; });
+    }).catch(() => quoteNote('The quote could not be drawn. Try again.'));
+    view.pdf.then(() => { if (quoteView === view) pdfButton.disabled = false; })
+      .catch(() => quoteNote('The PDF could not be made. Download the image instead.'));
+  }
+
+  // A quote is recorded when it goes to the customer: a new one is saved to History, and an
+  // older one without a number gets the number printed on it.
+  function commitQuote(view) {
+    if (view.isDraft) {
+      const saved = saveQuote({ quiet: true });
+      if (!saved) { quoteNote('Could not save the quote to History. Browser storage is blocked or full.'); return; }
+      view.quote = saved;
+      view.isDraft = false;
+      quoteNote(`Saved to History as ${saved.number}.`);
+    } else if (!view.quote.number) {
+      view.quote.number = takeNumber();
+      saveJSON(KEYS.quotes, quotes);
+      renderHistory();
+      quoteNote(`Saved in History as ${view.quote.number}.`);
+    }
+  }
+
+  async function exportQuote(kind) {
+    const view = quoteView;
+    if (!view || !view[kind]) return;
+    commitQuote(view);
+    try {
+      deliverFile(await view[kind], `${view.fileName}.${kind}`);
+    } catch (err) {
+      console.error(err);
+      quoteNote('The file could not be made. Try again.');
+    }
+  }
+
+  async function copyQuote() {
+    const view = quoteView;
+    if (!view || !view.png) return;
+    commitQuote(view);
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': view.png })]);
+      quoteNote('Image copied. Paste it into an email or a message.');
+    } catch {
+      quoteNote('Could not copy the image. Use Download image instead.');
+    }
+  }
+
+  $('#customerQuote').addEventListener('click', () => {
+    const r = readyToQuote();
+    if (!r) return;
+    const saved = quotes.find(q => sameJob(q, r));
+    openQuoteDialog(saved || {
+      date: job.date || todayISO(), customer: String(job.customer).trim(), item: String(job.item).trim(),
+      qty: r.qty, total: r.total, grams: r.grams, purgeGrams: r.purgeGrams, printHours: r.printHours,
+      parts: costParts(job, r, settings), job: clone(job),
+    }, !saved);
+  });
+  $('#quotePdf').addEventListener('click', () => exportQuote('pdf'));
+  $('#quotePng').addEventListener('click', () => exportQuote('png'));
+  $('#quoteCopy').addEventListener('click', copyQuote);
+  $('#closeQuote').addEventListener('click', () => $('#quoteDialog').close());
+  // A click on the dimmed backdrop closes the quote.
+  $('#quoteDialog').addEventListener('click', e => {
+    const dialog = e.currentTarget;
+    if (e.target !== dialog) return;
+    const b = dialog.getBoundingClientRect();
+    if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) dialog.close();
+  });
+  $('#quoteDialog').addEventListener('close', () => {
+    if (quoteView && quoteView.url) URL.revokeObjectURL(quoteView.url);
+    quoteView = null;
+  });
+  $('#goToBusiness').addEventListener('click', () => {
+    $('#quoteDialog').close();
+    switchTab('settings');
+    const card = $('#businessCard');
+    window.scrollTo(0, card.getBoundingClientRect().top + window.scrollY - 90);
+    $('[data-biz="name"]').focus({ preventScroll: true });
+  });
+
+  $('#saveQuote').addEventListener('click', () => saveQuote());
   $('#exportCsv').addEventListener('click', exportCsv);
   $('#historySearch').addEventListener('input', renderHistory);
   $('#historyBody').addEventListener('click', e => {
@@ -1908,6 +2488,8 @@ Fill in:
       jobChanged();
       switchTab('quote');
       toast('Quote opened. Prices use your current rates.');
+    } else if (btn.dataset.act === 'send') {
+      openQuoteDialog(q, false);
     } else {
       confirmClick(btn, 'Delete?', () => {
         quotes = quotes.filter(x => x.id !== id);
@@ -1933,7 +2515,74 @@ Fill in:
     $('#apiKey').value = getApiKey();
     renderSettingsFilaments();
     renderWear();
+    renderBusiness();
   }
+  function renderNextNumber() {
+    const input = $('[data-biz="nextNumber"]');
+    if (document.activeElement !== input) input.value = business.nextNumber;
+    $('#nextNumberHint').textContent = `The next quote will be ${quoteNo(nextNumber())}.`;
+  }
+  function renderLogo() {
+    const box = $('#logoBox');
+    box.replaceChildren();
+    if (business.logo) {
+      const img = new Image();
+      img.src = business.logo;
+      img.alt = 'Your logo';
+      box.append(img);
+    } else {
+      box.textContent = 'No logo';
+    }
+    $('#removeLogo').hidden = !business.logo;
+    $('#chooseLogo').textContent = business.logo ? 'Change' : 'Choose image';
+  }
+  function renderBusiness() {
+    $$('[data-biz]').forEach(el => { el.value = business[el.dataset.biz] ?? ''; });
+    renderLogo();
+    renderNextNumber();
+  }
+
+  // The logo is kept small enough for the browser's storage: at most 800 px, as a PNG so a
+  // transparent background stays transparent, or as a JPEG on white if that would be large.
+  async function setLogo(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await loadImage(url);
+      const w = img.naturalWidth || 800, h = img.naturalHeight || 400;
+      const s = Math.min(1, 800 / Math.max(w, h));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(w * s));
+      c.height = Math.max(1, Math.round(h * s));
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      let data = c.toDataURL('image/png');
+      if (data.length > 700000) {
+        ctx.globalCompositeOperation = 'destination-over';
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        data = c.toDataURL('image/jpeg', 0.9);
+      }
+      const old = business.logo;
+      business.logo = data;
+      if (!saveBusiness()) { business.logo = old; toast('Could not save the logo. Browser storage is full.'); return; }
+      renderLogo();
+    } catch {
+      toast('Could not open that picture. Try a PNG or JPEG.');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  $('#chooseLogo').addEventListener('click', () => $('#logoInput').click());
+  $('#logoInput').addEventListener('change', e => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (file) setLogo(file);
+  });
+  $('#removeLogo').addEventListener('click', () => {
+    business.logo = '';
+    saveBusiness();
+    renderLogo();
+  });
   function settingsChanged() {
     saveSettings();
     renderWear();
@@ -1943,6 +2592,13 @@ Fill in:
   }
 
   $('#tab-settings').addEventListener('input', e => {
+    const biz = e.target.dataset.biz;
+    if (biz) {
+      business[biz] = e.target.type === 'number' ? num(e.target.value) : e.target.value;
+      if (!saveBusiness()) toast('Could not save. Browser storage is blocked or full.');
+      renderNextNumber();
+      return;
+    }
     const key = e.target.dataset.setting;
     if (key) { settings[key] = num(e.target.value); settingsChanged(); return; }
     const k = e.target.dataset.k;
