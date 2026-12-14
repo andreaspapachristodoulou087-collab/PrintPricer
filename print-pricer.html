@@ -192,7 +192,7 @@
   .field.full { grid-column: 1 / -1; }
   .label { font-size: 13px; font-weight: 600; }
   .hint { font-size: 12px; color: var(--muted); }
-  input[type=text], input[type=number], input[type=date], input[type=search], select {
+  input[type=text], input[type=password], input[type=number], input[type=date], input[type=search], select {
     width: 100%; height: 40px; padding: 0 12px;
     border: 1px solid var(--hairline-strong); border-radius: var(--radius-sm); background: var(--field);
     box-shadow: inset 0 1px 1px rgba(16, 24, 40, .04);
@@ -210,6 +210,7 @@
   .unit { position: relative; display: block; min-width: 0; }
   .unit input { padding-right: 46px; }
   .unit em { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 13px; color: var(--muted); pointer-events: none; }
+  .unit.short input { padding-right: 28px; }
   .unit.warn input { border-color: var(--warn); background: var(--warn-soft); }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
@@ -241,7 +242,8 @@
   .icon-btn:disabled { opacity: .3; cursor: default; }
   .link { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; font-size: inherit; }
 
-  /* ---------- 3MF import ---------- */
+  /* ---------- 3MF and photo import ---------- */
+  .import-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .drop {
     display: flex; align-items: center; gap: 14px; width: 100%; padding: 20px 22px; text-align: left; cursor: pointer;
     border: 0; border-radius: var(--radius); transition: transform .2s, background-color .15s;
@@ -255,6 +257,16 @@
   .drop.over { transform: scale(1.012); }
   .drop svg { flex: none; width: 44px; height: 44px; padding: 9px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
   .drop strong { display: block; font-weight: 600; }
+  .drop[aria-busy="true"] { cursor: progress; }
+  .notice.error .link { color: inherit; font-weight: 600; }
+  .spinner {
+    display: inline-block; width: 14px; height: 14px; margin-right: 7px; vertical-align: -2px;
+    border: 2px solid var(--accent-soft); border-top-color: var(--accent); border-radius: 50%;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .read-note { margin: 10px 0 0; }
+  .read-note.warn { color: var(--warn); }
   .notice { padding: 12px 16px; border-radius: 14px; font-size: 14px; }
   .notice.error {
     background: var(--danger-soft); color: var(--danger);
@@ -278,20 +290,21 @@
   /* ---------- filament rows ---------- */
   .fil-head, .fil-row {
     display: grid; gap: 8px; align-items: center;
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.1fr) 70px 30px;
-    grid-template-areas: "type grams price cost rm";
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) 64px 30px;
+    grid-template-areas: "type grams purge price cost rm";
   }
   .has-colors .fil-head, .has-colors .fil-row {
-    grid-template-columns: 14px minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.1fr) 70px 30px;
-    grid-template-areas: "sw type grams price cost rm";
+    grid-template-columns: 14px minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) 64px 30px;
+    grid-template-areas: "sw type grams purge price cost rm";
   }
   .fil-head { font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
-  .fil-head .h-type { grid-area: type; } .fil-head .h-grams { grid-area: grams; }
+  .fil-head .h-type { grid-area: type; } .fil-head .h-grams { grid-area: grams; } .fil-head .h-purge { grid-area: purge; }
   .fil-head .h-price { grid-area: price; } .fil-head .h-cost { grid-area: cost; text-align: right; }
   .fil-row + .fil-row { margin-top: 8px; }
   .fil-row .swatch { grid-area: sw; width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--hairline-strong); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .5); }
   .fil-row .fil-type { grid-area: type; }
   .fil-row .fil-grams { grid-area: grams; }
+  .fil-row .fil-purge { grid-area: purge; }
   .fil-row .fil-price { grid-area: price; }
   .fil-row .fil-cost { grid-area: cost; text-align: right; font-variant-numeric: tabular-nums; }
   .fil-row .fil-rm { grid-area: rm; }
@@ -355,7 +368,7 @@
     .for-touch { display: inline; }
     .for-mouse { display: none; }
     /* iOS zooms the page when a focused field's text is under 16px. */
-    input[type=text], input[type=number], input[type=date], input[type=search], select { font-size: 16px; }
+    input[type=text], input[type=password], input[type=number], input[type=date], input[type=search], select { font-size: 16px; }
     input[type=date] { -webkit-appearance: none; appearance: none; min-width: 0; }
     input[type=date]::-webkit-date-and-time-value { text-align: left; }
     .btn.small { height: 36px; }
@@ -395,10 +408,16 @@
     #toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
     .card { padding: 16px; }
     .fields { grid-template-columns: 1fr; }
+    .import-row { gap: 10px; }
+    .import-row .drop { flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; }
+    .import-row .drop svg { width: 40px; height: 40px; padding: 8px; }
     .fil-head { display: none; }
-    .fil-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 30px; grid-template-areas: "type type rm" "grams price ."; }
-    .has-colors .fil-row { grid-template-columns: 14px minmax(0, 1fr) minmax(0, 1fr) 30px; grid-template-areas: "sw type type rm" ". grams price ."; }
+    .fil-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr) 30px; grid-template-areas: "type type type rm" "grams purge price ."; }
+    .has-colors .fil-row { grid-template-columns: 14px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr) 30px; grid-template-areas: "sw type type type rm" ". grams purge price ."; }
     .fil-row .fil-cost { display: none; }
+    /* With no column headings on a phone, each box carries its own small label. */
+    .fil-row .unit::before { content: attr(data-label); display: block; margin: 0 0 3px 2px; font-size: 11px; font-weight: 600; color: var(--muted); }
+    .fil-row .unit em { top: auto; bottom: 20px; transform: translateY(50%); }
     .fil-row + .fil-row { margin-top: 14px; }
     .total { padding: 12px 14px; }
     .total strong { font-size: 23px; }
@@ -458,14 +477,24 @@
   <section id="tab-quote" class="tabpanel" role="tabpanel">
     <div class="grid">
       <div class="stack">
-        <button type="button" class="drop" id="drop">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
-          <span>
-            <strong><span class="for-mouse">Drop a sliced Bambu Studio .3mf here</span><span class="for-touch">Choose a sliced Bambu Studio .3mf</span></strong>
-            <span class="hint"><span class="for-mouse">or click to choose a file.</span><span class="for-touch">Tap to pick it from Files.</span> It fills in the print time and filament weight.</span>
-          </span>
-        </button>
+        <div class="import-row">
+          <button type="button" class="drop" id="drop">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+            <span>
+              <strong><span class="for-mouse">Drop a sliced .3mf</span><span class="for-touch">Sliced .3mf file</span></strong>
+              <span class="hint"><span class="for-mouse">From Bambu Studio, or click to choose one.</span><span class="for-touch">Pick it from Files.</span></span>
+            </span>
+          </button>
+          <button type="button" class="drop" id="photoDrop">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.2l1.5-2h5.6l1.5 2h2.2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.2"/></svg>
+            <span>
+              <strong><span class="for-mouse">Read a screenshot</span><span class="for-touch">Photo of the results</span></strong>
+              <span class="hint"><span class="for-mouse">Of the slice results. Drop, paste or click.</span><span class="for-touch">Take one or pick a screenshot.</span></span>
+            </span>
+          </button>
+        </div>
         <input type="file" id="fileInput" accept=".3mf" hidden>
+        <input type="file" id="photoInput" accept="image/*" hidden>
         <div id="importError" class="notice error" role="alert" hidden></div>
         <div id="importResult" class="card" hidden></div>
 
@@ -473,7 +502,7 @@
           <h2>Print</h2>
           <div id="filamentList">
             <div class="fil-head" aria-hidden="true">
-              <span class="h-type">Filament</span><span class="h-grams">Weight</span><span class="h-price">Price</span><span class="h-cost">Cost</span>
+              <span class="h-type">Filament</span><span class="h-grams">Weight</span><span class="h-purge" title="Flushed during colour changes, plus the prime tower">Purge</span><span class="h-price">Price</span><span class="h-cost">Cost</span>
             </div>
             <div id="jobFilaments"></div>
           </div>
@@ -592,7 +621,7 @@
         <div class="fields">
           <label class="field"><span class="label">Labour rate</span><span class="unit"><input type="number" min="0" step="any" inputmode="decimal" data-setting="labourRate"><em>€/h</em></span></label>
           <label class="field"><span class="label">Profit margin</span><span class="unit"><input type="number" min="0" step="any" inputmode="decimal" data-setting="margin"><em>%</em></span><span class="hint">Added on top of total cost.</span></label>
-          <label class="field"><span class="label">Failure buffer</span><span class="unit"><input type="number" min="0" step="any" inputmode="decimal" data-setting="failureBuffer"><em>%</em></span><span class="hint">Of material, electricity and wear.</span></label>
+          <label class="field"><span class="label">Failure buffer</span><span class="unit"><input type="number" min="0" step="any" inputmode="decimal" data-setting="failureBuffer"><em>%</em></span><span class="hint">Of material, purge, electricity and wear.</span></label>
           <label class="field"><span class="label">Minimum order price</span><span class="unit"><input type="number" min="0" step="any" inputmode="decimal" data-setting="minOrder"><em>€</em></span></label>
         </div>
       </div>
@@ -614,6 +643,15 @@
         </div>
         <p class="wear-out" id="wearOut"></p>
       </div>
+
+      <div class="card">
+        <h2>Reading photos</h2>
+        <label class="field">
+          <span class="label">Anthropic API key</span>
+          <input type="password" id="apiKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…">
+        </label>
+        <p class="hint">Photos and screenshots of slice results are read by Claude, using your own key from the <a href="https://platform.claude.com/" target="_blank" rel="noopener" class="link">Claude Console</a>. The key stays in this browser and is sent only to Anthropic. Each photo costs a few cents of API credit.</p>
+      </div>
     </div>
     <div class="settings-foot">
       <span class="hint">Rates are saved automatically in this browser.</span>
@@ -633,6 +671,8 @@
     settings: 'printPricer.settings.v1',
     quotes: 'printPricer.quotes.v1',
     draft: 'printPricer.draft.v1',
+    // Kept apart from the rates, so "Reset to defaults" does not wipe it.
+    apiKey: 'printPricer.anthropicKey.v1',
   };
 
   // Starting rates. Everything here is editable in the Settings tab.
@@ -727,7 +767,7 @@
 
   function newFilamentRow() {
     const t = settings.filaments[0];
-    return { typeId: t ? t.id : 'custom', label: '', color: '', grams: '', price: t ? t.price : '', custom: false };
+    return { typeId: t ? t.id : 'custom', label: '', color: '', grams: '', purge: '', price: t ? t.price : '', custom: false };
   }
   function blankJob() {
     return {
@@ -751,7 +791,8 @@
   if (!Array.isArray(quotes)) quotes = [];
   let shownQuotes = [];
 
-  let imported = null; // { fileName, plates: [...], selection: 'all' | plateIndex }
+  let imported = null; // { source: '3mf' | 'photo', fileName, plates: [...], selection: 'all' | plateIndex, notes }
+  let photoJob = null; // { fileName, thumb, controller } while a picture is being read
 
   const saveSettings = () => { if (!saveJSON(KEYS.settings, settings)) toast('Could not save settings. Browser storage is blocked or full.'); };
   const saveDraft = () => saveJSON(KEYS.draft, job);
@@ -762,7 +803,10 @@
     return (life ? num(s.printerPrice) / life : 0) + num(s.maintenancePerHour);
   }
 
-  // Filament and print time describe one print, which makes `itemsPerPrint` items.
+  // Cost of one filament row: what goes into the model plus what is purged, both at the row's €/kg.
+  const filamentCost = f => (num(f.grams) + num(f.purge)) / 1000 * num(f.price);
+
+  // Filament, purge and print time describe one print, which makes `itemsPerPrint` items.
   // Everything is scaled to the ordered quantity; design time and per-order extras are charged once.
   function calculate(job, s) {
     const qty = Math.max(1, Math.floor(num(job.qty)));
@@ -772,21 +816,24 @@
     const printHours = (num(job.printH) + num(job.printM) / 60) * runs;
     const grams = job.filaments.reduce((t, f) => t + num(f.grams), 0) * runs;
     const material = job.filaments.reduce((t, f) => t + num(f.grams) / 1000 * num(f.price), 0) * runs;
+    // Filament flushed at colour changes and spent on the prime tower is paid for but never ends up in the item.
+    const purgeGrams = job.filaments.reduce((t, f) => t + num(f.purge), 0) * runs;
+    const purge = job.filaments.reduce((t, f) => t + num(f.purge) / 1000 * num(f.price), 0) * runs;
     const electricity = printHours * num(s.printerPower) / 1000 * num(s.electricityPrice);
     const wear = printHours * wearPerHour(s);
-    const failure = (material + electricity + wear) * num(s.failureBuffer) / 100;
+    const failure = (material + purge + electricity + wear) * num(s.failureBuffer) / 100;
 
     const labourHours = num(job.designH) + num(job.designM) / 60 + (num(job.postH) + num(job.postM) / 60) * qty;
     const labour = labourHours * num(s.labourRate);
     const extras = num(job.extrasItem) * qty + num(job.extrasOrder);
 
-    const cost = material + electricity + wear + failure + labour + extras;
+    const cost = material + purge + electricity + wear + failure + labour + extras;
     const margin = cost * num(s.margin) / 100;
     const subtotal = cost + margin;
     const total = cost > 0 ? round2(Math.max(subtotal, num(s.minOrder))) : 0;
     const topUp = Math.max(0, total - subtotal);
 
-    return { qty, perPrint, printHours, grams, labourHours, material, electricity, wear, failure, labour, extras, cost, margin, subtotal, topUp, total, perItem: total / qty };
+    return { qty, perPrint, printHours, grams, purgeGrams, labourHours, material, purge, electricity, wear, failure, labour, extras, cost, margin, subtotal, topUp, total, perItem: total / qty };
   }
 
   function renderSummary() {
@@ -803,9 +850,10 @@
 
     let html = '';
     html += row('Material', `${fmtNum(r.grams)} g of filament`, r.material);
+    if (r.purgeGrams > 0) html += row('Purge waste', `${fmtNum(r.purgeGrams)} g flushed and prime tower`, r.purge);
     html += row('Electricity', `${fmtHours(r.printHours)} at ${fmtNum(num(settings.printerPower))} W`, r.electricity);
     html += row('Printer wear', `${fmt(wearPerHour(settings))} per print hour`, r.wear);
-    html += row('Failure buffer', `${fmtNum(num(settings.failureBuffer))}% of the three above`, r.failure);
+    html += row('Failure buffer', `${fmtNum(num(settings.failureBuffer))}% of the costs above`, r.failure);
     html += row('Labour', `${fmtHours(r.labourHours)} at ${fmt(num(settings.labourRate))}/h`, r.labour);
     html += row('Extras', 'Packaging, inserts, etc.', r.extras);
     html += row('Total cost', '', r.cost, 'sum');
@@ -839,9 +887,10 @@
       return `<div class="fil-row" data-i="${i}">
         ${hasColors ? `<span class="swatch" style="${color ? `background:${color}` : ''}" title="${color}"></span>` : ''}
         <select class="fil-type" aria-label="Filament type">${options}</select>
-        <span class="unit fil-grams"><input type="number" min="0" step="any" inputmode="decimal" value="${esc(f.grams)}" data-f="grams" aria-label="Filament weight in grams"><em>g</em></span>
-        <span class="unit fil-price${num(f.price) ? '' : ' warn'}"><input type="number" min="0" step="any" inputmode="decimal" value="${esc(f.price)}" data-f="price" aria-label="Filament price per kilogram"><em>€/kg</em></span>
-        <span class="fil-cost">${fmt(num(f.grams) / 1000 * num(f.price))}</span>
+        <span class="unit short fil-grams" data-label="Weight"><input type="number" min="0" step="any" inputmode="decimal" value="${esc(f.grams)}" data-f="grams" aria-label="Filament weight in grams"><em>g</em></span>
+        <span class="unit short fil-purge" data-label="Purge"><input type="number" min="0" step="any" inputmode="decimal" value="${esc(f.purge)}" data-f="purge" placeholder="0" aria-label="Purge in grams: flushed during colour changes plus prime tower"><em>g</em></span>
+        <span class="unit fil-price${num(f.price) ? '' : ' warn'}" data-label="Price"><input type="number" min="0" step="any" inputmode="decimal" value="${esc(f.price)}" data-f="price" aria-label="Filament price per kilogram"><em>€/kg</em></span>
+        <span class="fil-cost">${fmt(filamentCost(f))}</span>
         <button type="button" class="icon-btn fil-rm" data-act="remove" aria-label="Remove filament"${job.filaments.length === 1 ? ' disabled' : ''}>×</button>
         ${unsaved ? `<div class="fil-note">“${esc(f.label)}” is not in your saved filaments. Set its price, then <button type="button" class="link" data-act="save-type">save it for next time</button>.</div>` : ''}
       </div>`;
@@ -874,7 +923,7 @@
       f.custom = true;
       $('.fil-price', row).classList.toggle('warn', !num(f.price));
     }
-    $('.fil-cost', row).textContent = fmt(num(f.grams) / 1000 * num(f.price));
+    $('.fil-cost', row).textContent = fmt(filamentCost(f));
     jobChanged();
   });
 
@@ -945,7 +994,9 @@
     el.hidden = !message;
   }
 
+  // Also stops a picture that is still being read, so it cannot overwrite the job later.
   function clearImport() {
+    cancelPhoto();
     if (imported) imported.plates.forEach(p => { if (p.thumb) URL.revokeObjectURL(p.thumb); });
     imported = null;
     renderImport();
@@ -978,13 +1029,15 @@
         type: (f.getAttribute('type') || '').trim() || 'Filament',
         color: cleanColor(f.getAttribute('color')),
         grams: num(f.getAttribute('used_g')),
+        purge: 0,
       })).filter(f => f.grams > 0);
-      if (!filaments.length && weight > 0) filaments = [{ slot: '', type: 'Filament', color: '', grams: weight }];
+      if (!filaments.length && weight > 0) filaments = [{ slot: '', type: 'Filament', color: '', grams: weight, purge: 0 }];
       if (!seconds && !filaments.length) return;
       plates.push({
         index: parseInt(meta.index, 10) || i + 1,
         seconds,
         grams: filaments.reduce((t, f) => t + f.grams, 0),
+        purge: 0,
         filaments,
         objects: xmlChildren(plateEl, 'object').filter(o => o.getAttribute('skipped') !== 'true').length,
         name: '',
@@ -992,6 +1045,94 @@
       });
     });
     return plates;
+  }
+
+  // Sums the filament each tool pushes through the nozzle in a plate's G-code, split into
+  // model, flush and prime tower. Bambu Studio wraps the flush at each colour change in
+  // "; FLUSH_START" / "; FLUSH_END" and labels tower moves "; FEATURE: Prime tower";
+  // other slicers say ";TYPE:Wipe tower". Returns grams per tool (T0 = index 0), or null.
+  function gcodeUsage(text) {
+    const listAfter = key => {
+      const m = text.match(new RegExp('^;\\s*' + key + '\\s*[:=]\\s*([^\\n\\r]+)', 'm'));
+      return m ? m[1].split(/[,;]/).map(v => num(v)) : [];
+    };
+    const density = listAfter('filament_density');
+    const diameter = listAfter('filament_diameter');
+    const tools = Math.max(density.length, diameter.length) || 16;
+
+    const mm = [];
+    let tool = 0, relative = true, lastE = 0, inFlush = false, inToolchange = false, onTower = false, sawE = false;
+    const len = text.length;
+    let pos = 0;
+    while (pos < len) {
+      let end = text.indexOf('\n', pos);
+      if (end < 0) end = len;
+      const c = text.charCodeAt(pos);
+      if (c === 59) { // ";" comment line, which carries the markers
+        const line = text.slice(pos, end);
+        if (/^;\s*FLUSH_START/.test(line)) inFlush = true;
+        else if (/^;\s*FLUSH_END/.test(line)) inFlush = false;
+        else if (/^;\s*CP TOOLCHANGE START/.test(line)) inToolchange = true;
+        else if (/^;\s*CP TOOLCHANGE END/.test(line)) inToolchange = false;
+        else {
+          const f = /^;\s*(?:FEATURE|TYPE)\s*:\s*(.*)/.exec(line);
+          if (f) onTower = /prime tower|wipe tower/i.test(f[1]);
+        }
+      } else if (c === 71) { // "G"
+        const line = text.slice(pos, end).split(';')[0];
+        const m = /^G([0-3]|92)(?=\s|$)/.exec(line);
+        const e = m && /\sE(-?\d*\.?\d+)/.exec(line);
+        if (e) {
+          const v = parseFloat(e[1]);
+          if (m[1] === '92') lastE = v;
+          else {
+            const delta = relative ? v : v - lastE;
+            if (!relative) lastE = v;
+            const use = mm[tool] || (mm[tool] = { model: 0, flush: 0, tower: 0 });
+            use[inFlush ? 'flush' : (onTower || inToolchange) ? 'tower' : 'model'] += delta;
+            sawE = true;
+          }
+        }
+      } else if (c === 84) { // "T": tool change
+        const t = /^T(\d+)/.exec(text.slice(pos, Math.min(end, pos + 8)));
+        if (t && +t[1] < tools) tool = +t[1];
+      } else if (c === 77) { // "M": extrusion mode
+        if (text.startsWith('M82', pos) && !/\d/.test(text[pos + 3] || '')) relative = false;
+        else if (text.startsWith('M83', pos) && !/\d/.test(text[pos + 3] || '')) relative = true;
+      }
+      pos = end + 1;
+    }
+    if (!sawE) return null;
+
+    return mm.map((use, i) => {
+      if (!use) return null;
+      const d = diameter[i] || diameter[0] || 1.75;
+      const rho = density[i] || density[0] || 1.24;
+      const grams = v => Math.max(0, v) * Math.PI * (d / 2) ** 2 / 1000 * rho;
+      return { model: grams(use.model), flush: grams(use.flush), tower: grams(use.tower) };
+    });
+  }
+
+  // Splits each filament's weight into model and purge using the plate's G-code.
+  // Whether Bambu Studio's used_g is the total or the model alone is decided by which of the
+  // two the G-code is closer to, rather than assumed; if neither is close, the weight is left
+  // as it is with no purge.
+  function applyGcodePurge(plate, usage) {
+    if (!usage) return;
+    plate.filaments.forEach((f, i) => {
+      const tool = f.slot ? parseInt(f.slot, 10) - 1 : (plate.filaments.length === 1 ? usage.findIndex(Boolean) : i);
+      const u = usage[tool];
+      if (!u) return;
+      const purge = u.flush + u.tower;
+      if (purge < 0.05) return;
+      const offTotal = Math.abs(u.model + purge - f.grams);
+      const offModel = Math.abs(u.model - f.grams);
+      if (Math.min(offTotal, offModel) > Math.max(0.5, f.grams * 0.08)) return;
+      if (offTotal <= offModel) f.grams = Math.max(0, f.grams - purge);
+      f.purge = purge;
+    });
+    plate.grams = plate.filaments.reduce((t, f) => t + f.grams, 0);
+    plate.purge = plate.filaments.reduce((t, f) => t + f.purge, 0);
   }
 
   // Plate names live in Metadata/model_settings.config. They are optional, so failures are ignored.
@@ -1030,6 +1171,11 @@
     const names = await readPlateNames(zip);
     for (const p of plates) {
       p.name = names[p.index] || '';
+      const gcode = zipEntry(zip, `Metadata/plate_${p.index}.gcode`);
+      if (gcode) {
+        try { applyGcodePurge(p, gcodeUsage(await gcode.async('string'))); }
+        catch { /* without readable G-code the weights stay as sliced, with no purge */ }
+      }
       const img = zipEntry(zip, `Metadata/plate_${p.index}.png`);
       if (img) {
         try { p.thumb = URL.createObjectURL(new Blob([await img.async('arraybuffer')], { type: 'image/png' })); }
@@ -1038,16 +1184,20 @@
     }
 
     clearImport();
-    imported = { fileName: file.name, plates, selection: plates.length > 1 ? 'all' : plates[0].index };
+    imported = { source: '3mf', fileName: file.name, plates, selection: plates.length > 1 ? 'all' : plates[0].index };
     if (!String(job.item).trim()) job.item = file.name.replace(/(\.gcode)?\.3mf$/i, '');
     applyImportSelection();
     renderImport();
   }
 
+  // Exact name first, then a saved "PLA Matte" for a plain "PLA", then a saved "PLA" for a
+  // more specific "PLA Basic" (the longest saved name that fits wins).
   const matchFilament = type => {
     const key = type.trim().toLowerCase();
-    return settings.filaments.find(t => t.name.trim().toLowerCase() === key)
-      || settings.filaments.find(t => t.name.trim().toLowerCase().startsWith(key + ' '));
+    const name = t => t.name.trim().toLowerCase();
+    return settings.filaments.find(t => name(t) === key)
+      || settings.filaments.find(t => name(t).startsWith(key + ' '))
+      || settings.filaments.filter(t => name(t) && key.startsWith(name(t) + ' ')).sort((a, b) => name(b).length - name(a).length)[0];
   };
 
   // Copies the chosen plate (or the sum of all plates) into the print fields.
@@ -1057,12 +1207,16 @@
     chosen.forEach(p => p.filaments.forEach(f => {
       const key = f.type.toLowerCase() + '|' + f.color.toLowerCase();
       const existing = merged.get(key);
-      if (existing) existing.grams += f.grams; else merged.set(key, { ...f });
+      if (existing) { existing.grams += f.grams; existing.purge += f.purge || 0; }
+      else merged.set(key, { ...f, purge: f.purge || 0 });
     }));
 
     job.filaments = [...merged.values()].map(f => {
       const t = matchFilament(f.type);
-      return { typeId: t ? t.id : 'custom', name: t ? t.name : '', label: f.type, color: f.color, grams: round2(f.grams), price: t ? t.price : '', custom: false };
+      return {
+        typeId: t ? t.id : 'custom', name: t ? t.name : '', label: f.type, color: f.color,
+        grams: round2(f.grams), purge: f.purge ? round2(f.purge) : '', price: t ? t.price : '', custom: false,
+      };
     });
     if (!job.filaments.length) job.filaments = [newFilamentRow()];
 
@@ -1075,33 +1229,49 @@
     jobChanged();
   }
 
+  const gramsText = (grams, purge) => `${fmtNum(grams)} g` + (purge >= 0.05 ? ` + ${fmtNum(purge)} g purge` : '');
+
   function renderImport() {
     const box = $('#importResult');
+    if (photoJob) {
+      box.innerHTML = `<div class="import-head">
+          <span class="file" title="${esc(photoJob.fileName)}">${esc(photoJob.fileName)}</span>
+          <button type="button" class="btn small" id="cancelPhotoBtn">Cancel</button>
+        </div>
+        <div class="plates"><div class="plate on">
+          ${photoJob.thumb ? `<img src="${photoJob.thumb}" alt="">` : ''}
+          <span class="plate-main"><strong><span class="spinner" aria-hidden="true"></span>Reading the slice results…</strong><span class="hint">Claude usually takes 10 to 30 seconds.</span></span>
+        </div></div>`;
+      box.hidden = false;
+      return;
+    }
     if (!imported) { box.hidden = true; box.innerHTML = ''; return; }
-    const { fileName, plates, selection } = imported;
+    const { source, fileName, plates, selection, notes } = imported;
     const multi = plates.length > 1;
     const anyThumb = plates.some(p => p.thumb);
 
     const details = p => {
-      const parts = [fmtHours(p.seconds / 3600), `${fmtNum(p.grams)} g`];
-      if (p.filaments.length > 1) parts.push(p.filaments.map(f => `${f.type} ${fmtNum(f.grams)} g`).join(' + '));
+      const parts = [fmtHours(p.seconds / 3600), gramsText(p.grams, p.purge)];
+      if (p.filaments.length > 1) parts.push(p.filaments.map(f => `${f.type} ${gramsText(f.grams, f.purge)}`).join(', '));
       if (p.objects > 1) parts.push(`${p.objects} objects`);
       return parts.join(' · ');
     };
+    const title = p => (source === 'photo' ? 'Read from the picture' : `Plate ${p.index}${p.name ? ' · ' + esc(p.name) : ''}`);
     const plateRow = p => {
       const on = selection === p.index;
       const inner = `${multi ? `<input type="radio" name="plate" value="${p.index}"${on ? ' checked' : ''}>` : ''}
         ${p.thumb ? `<img src="${p.thumb}" alt="">` : (anyThumb ? '<span class="noimg"></span>' : '')}
-        <span class="plate-main"><strong>Plate ${p.index}${p.name ? ' · ' + esc(p.name) : ''}</strong><span class="hint">${esc(details(p))}</span></span>`;
+        <span class="plate-main"><strong>${title(p)}</strong><span class="hint">${esc(details(p))}</span></span>`;
       return multi ? `<label class="plate${on ? ' on' : ''}">${inner}</label>` : `<div class="plate on">${inner}</div>`;
     };
     const allRow = () => {
       const on = selection === 'all';
       const seconds = plates.reduce((t, p) => t + p.seconds, 0);
       const grams = plates.reduce((t, p) => t + p.grams, 0);
+      const purge = plates.reduce((t, p) => t + p.purge, 0);
       return `<label class="plate${on ? ' on' : ''}">
         <input type="radio" name="plate" value="all"${on ? ' checked' : ''}>
-        <span class="plate-main"><strong>All ${plates.length} plates together</strong><span class="hint">${esc(fmtHours(seconds / 3600))} · ${esc(fmtNum(grams))} g</span></span>
+        <span class="plate-main"><strong>All ${plates.length} plates together</strong><span class="hint">${esc(fmtHours(seconds / 3600))} · ${esc(gramsText(grams, purge))}</span></span>
       </label>`;
     };
 
@@ -1110,7 +1280,9 @@
         <button type="button" class="icon-btn" id="clearImportBtn" aria-label="Remove imported file">×</button>
       </div>
       ${multi ? '<div class="hint">Pick the plate to price, or add them all together.</div>' : ''}
-      <div class="plates">${multi ? allRow() : ''}${plates.map(plateRow).join('')}</div>`;
+      <div class="plates">${multi ? allRow() : ''}${plates.map(plateRow).join('')}</div>
+      ${source === 'photo' ? `<p class="hint read-note">Read by Claude. Check the numbers against your picture.</p>` : ''}
+      ${notes ? `<p class="hint read-note warn">${esc(notes)}</p>` : ''}`;
     box.hidden = false;
   }
 
@@ -1122,7 +1294,232 @@
   });
   $('#importResult').addEventListener('click', e => {
     if (e.target.closest('#clearImportBtn')) clearImport();
+    if (e.target.closest('#cancelPhotoBtn')) { cancelPhoto(); renderImport(); }
   });
+
+  /* ---------------- photo of the slice results ---------------- */
+  // A photo or screenshot of the slicer's results is sent to Claude, which reads the print time
+  // and, per filament, the grams for the model, the flush and the prime tower.
+  const photoDrop = $('#photoDrop');
+  const photoInput = $('#photoInput');
+  const SDK_URL = './vendor/anthropic-sdk-1.20.0.mjs';
+  const PHOTO_MODEL = 'claude-opus-5-5';
+  const MAX_EDGE = 2576;             // the longest side Claude reads at full detail
+  const MAX_UPLOAD = 3.5 * 1024 * 1024; // bytes; base64 adds a third, and the API takes up to 5 MB per image
+
+  let sdkPromise = null;
+
+  const getApiKey = () => { try { return (localStorage.getItem(KEYS.apiKey) || '').trim(); } catch { return ''; } };
+
+  // Loaded only when a photo is read, so the rest of the page works without it.
+  function loadSdk() {
+    if (!sdkPromise) sdkPromise = import(SDK_URL).then(m => m.default).catch(err => { sdkPromise = null; throw err; });
+    return sdkPromise;
+  }
+
+  const SLICE_PROMPT = `You read screenshots and phone photos of 3D-printer slicer results, usually Bambu Studio and sometimes Bambu Handy, OrcaSlicer or PrusaSlicer, and report the numbers needed to price the print.
+
+Fill in:
+- is_slice_result: false if the picture does not show slicing results. Then leave filaments empty and print_time_minutes 0.
+- print_time_minutes: the estimated print time in minutes. Prefer the slicer's total time (Bambu Studio "Total time", which includes preparation) over model-only printing time. 0 if no time is visible.
+- filaments: one entry per filament listed, in the order shown. Do not add the overall Total row as a filament.
+  - type: the material as shown, for example "PLA Basic" or "PETG HF". Use "Filament" if no material is shown.
+  - color: the hex code of the colour swatch shown for that filament, approximated from the picture, for example "#1E90FF". "" if there is no swatch.
+  - model_g: grams that go into the model (Bambu Studio column "Model").
+  - flushed_g: grams flushed or purged at filament changes (column "Flushed"). 0 if not shown.
+  - tower_g: grams used by the prime or wipe tower (column "Tower"). 0 if not shown.
+  - total_g: grams in the Total column, or model_g + flushed_g + tower_g if there is no total.
+  Report grams. Where a cell shows both metres and grams, use the grams. If only metres are shown, convert using 1.75 mm filament and the material's usual density (PLA 1.24, PETG 1.27, ABS 1.04, ASA 1.07, TPU 1.21, PA 1.14, PC 1.20 g/cm³) and say so in notes.
+- notes: one short sentence about anything you were unsure of, such as blurred digits, rows cut off, or converted values. "" if everything was clear.`;
+
+  const SLICE_SCHEMA = {
+    type: 'object',
+    properties: {
+      is_slice_result: { type: 'boolean' },
+      print_time_minutes: { type: 'number' },
+      filaments: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            type: { type: 'string' },
+            color: { type: 'string' },
+            model_g: { type: 'number' },
+            flushed_g: { type: 'number' },
+            tower_g: { type: 'number' },
+            total_g: { type: 'number' },
+          },
+          required: ['type', 'color', 'model_g', 'flushed_g', 'tower_g', 'total_g'],
+          additionalProperties: false,
+        },
+      },
+      notes: { type: 'string' },
+    },
+    required: ['is_slice_result', 'print_time_minutes', 'filaments', 'notes'],
+    additionalProperties: false,
+  };
+
+  class PhotoError extends Error {}
+
+  const blobToBase64 = blob => new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] || '');
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+
+  // Small, plain images are sent as they are; large phone photos are scaled down and re-encoded as JPEG.
+  async function prepareImage(file, url) {
+    const img = new Image();
+    img.src = url;
+    try { await img.decode(); }
+    catch { throw new PhotoError(`“${file.name || 'This picture'}” could not be opened. Use a JPG or PNG photo or screenshot.`); }
+    const w = img.naturalWidth, h = img.naturalHeight;
+    const scale = Math.min(1, MAX_EDGE / Math.max(w, h));
+    if (scale === 1 && file.size <= MAX_UPLOAD && /^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
+      return { mediaType: file.type, data: await blobToBase64(file) };
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+    if (!blob) throw new PhotoError('The picture could not be prepared for reading. Try a smaller photo or a screenshot.');
+    return { mediaType: 'image/jpeg', data: await blobToBase64(blob) };
+  }
+
+  // The API's own message is clearer than the status code ("Your credit balance is too low…").
+  const apiMessage = err => (err && err.error && err.error.error && err.error.error.message) || (err && err.message) || '';
+
+  function explainApiError(Anthropic, err) {
+    if (err instanceof Anthropic.AuthenticationError) return 'Anthropic did not accept the API key. Check it in Settings.';
+    if (err instanceof Anthropic.PermissionDeniedError) return `This API key is not allowed to do that: ${apiMessage(err)}`;
+    if (err instanceof Anthropic.RateLimitError) return 'Too many requests to Anthropic just now. Wait a minute and try again.';
+    if (err instanceof Anthropic.BadRequestError) return `Anthropic could not read the picture: ${apiMessage(err)}`;
+    if (err instanceof Anthropic.APIConnectionError) return 'Could not reach Anthropic. Check your internet connection and try again.';
+    if (err instanceof Anthropic.APIError) return `Anthropic returned an error${err.status ? ` (${err.status})` : ''}. Try again in a moment.`;
+    return '';
+  }
+
+  async function askClaude(image, signal) {
+    let Anthropic;
+    try { Anthropic = await loadSdk(); }
+    catch { throw new PhotoError('The photo reader could not be loaded. Check your internet connection, and open Print Pricer from its web address rather than as a file.'); }
+
+    const client = new Anthropic({ apiKey: getApiKey(), dangerouslyAllowBrowser: true });
+    let msg;
+    try {
+      msg = await client.beta.messages.create({
+        model: PHOTO_MODEL,
+        max_tokens: 16000,
+        // If a safety check declines the request, Anthropic retries it on its recommended fallback model.
+        betas: ['server-side-fallback-2026-07-01'],
+        fallbacks: 'default',
+        output_config: { effort: 'medium', format: { type: 'json_schema', schema: SLICE_SCHEMA } },
+        system: SLICE_PROMPT,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.data } },
+            { type: 'text', text: 'Read the slicing results in this picture.' },
+          ],
+        }],
+      }, { signal });
+    } catch (err) {
+      if (signal.aborted || err instanceof Anthropic.APIUserAbortError) throw err;
+      const text = explainApiError(Anthropic, err);
+      if (text) throw new PhotoError(text);
+      throw err;
+    }
+
+    if (msg.stop_reason === 'refusal') throw new PhotoError('Claude declined to read this picture. Try another photo or screenshot of the slice results.');
+    if (msg.stop_reason === 'max_tokens') throw new PhotoError('Claude’s answer was cut short. Try again.');
+    const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
+    try { return JSON.parse(text); }
+    catch { throw new PhotoError('Claude’s answer could not be understood. Try again.'); }
+  }
+
+  // Turns Claude's answer into the same shape as one plate of a .3mf, checking every value.
+  function plateFromReading(r, thumb) {
+    if (!r || typeof r !== 'object' || !r.is_slice_result) {
+      throw new PhotoError('No slicing results were found in that picture. Photograph or screenshot the slicer’s results panel, with the print time and the filament table in view.');
+    }
+    const filaments = (Array.isArray(r.filaments) ? r.filaments : []).map((f, i) => {
+      const flushed = num(f && f.flushed_g), tower = num(f && f.tower_g);
+      let grams = num(f && f.model_g);
+      if (!grams && num(f && f.total_g)) grams = Math.max(0, num(f.total_g) - flushed - tower);
+      return {
+        slot: String(i + 1),
+        type: String((f && f.type) || '').trim().slice(0, 60) || 'Filament',
+        color: cleanColor(f && f.color),
+        grams,
+        purge: flushed + tower,
+      };
+    }).filter(f => f.grams > 0 || f.purge > 0);
+    const seconds = Math.round(num(r.print_time_minutes) * 60);
+    if (!filaments.length && !seconds) {
+      throw new PhotoError('Claude could not make out the print time or filament weights. Try a sharper photo, or a screenshot.');
+    }
+    return {
+      index: 1, seconds, filaments, objects: 0, name: '', thumb,
+      grams: filaments.reduce((t, f) => t + f.grams, 0),
+      purge: filaments.reduce((t, f) => t + f.purge, 0),
+    };
+  }
+
+  function cancelPhoto() {
+    if (!photoJob) return;
+    photoJob.controller.abort();
+    URL.revokeObjectURL(photoJob.thumb);
+    photoJob = null;
+    photoDrop.removeAttribute('aria-busy');
+  }
+
+  function showKeyNeeded() {
+    showImportError('');
+    const el = $('#importError');
+    el.innerHTML = 'Reading photos needs an Anthropic API key. <button type="button" class="link" id="goToKey">Add it in Settings</button>.';
+    el.hidden = false;
+  }
+  $('#importError').addEventListener('click', e => {
+    if (!e.target.closest('#goToKey')) return;
+    switchTab('settings');
+    $('#apiKey').focus();
+  });
+
+  async function readPhoto(file) {
+    showImportError('');
+    if (!getApiKey()) { showKeyNeeded(); return; }
+    clearImport();
+    const job = { fileName: file.name || 'Pasted picture', thumb: URL.createObjectURL(file), controller: new AbortController() };
+    photoJob = job;
+    photoDrop.setAttribute('aria-busy', 'true');
+    renderImport();
+
+    let plate, notes;
+    try {
+      const reading = await askClaude(await prepareImage(file, job.thumb), job.controller.signal);
+      plate = plateFromReading(reading, job.thumb);
+      notes = String(reading.notes || '').trim().slice(0, 300);
+    } catch (err) {
+      if (photoJob !== job) return; // cancelled, or replaced by another picture
+      cancelPhoto();
+      renderImport();
+      showImportError(err instanceof PhotoError ? err.message : 'Something went wrong while reading the picture. Try again.');
+      return;
+    }
+    if (photoJob !== job) { URL.revokeObjectURL(job.thumb); return; }
+
+    // The thumbnail now belongs to the imported result, which frees it when cleared.
+    photoJob = null;
+    photoDrop.removeAttribute('aria-busy');
+    imported = { source: 'photo', fileName: job.fileName, plates: [plate], selection: 1, notes };
+    applyImportSelection();
+    renderImport();
+  }
 
   // Phones can grey out file types they do not recognise, so the .3mf filter is kept for mouse users only.
   const isTouch = matchMedia('(pointer: coarse)').matches;
@@ -1135,19 +1532,42 @@
     if (file) importFile(file);
   });
 
-  // A file can be dropped anywhere on the page, not only on the drop zone.
+  photoDrop.addEventListener('click', () => {
+    if (!getApiKey()) { showKeyNeeded(); return; }
+    photoInput.click();
+  });
+  photoInput.addEventListener('change', () => {
+    const file = photoInput.files[0];
+    photoInput.value = '';
+    if (file) readPhoto(file);
+  });
+
+  const isImage = file => /^image\//.test(file.type) || /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(file.name || '');
+  const takeFile = file => { switchTab('quote'); if (isImage(file)) readPhoto(file); else importFile(file); };
+
+  // A file can be dropped anywhere on the page, not only on the drop zones.
   const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  const dropZones = [drop, photoDrop];
   let dragDepth = 0;
-  window.addEventListener('dragenter', e => { if (hasFiles(e)) { dragDepth++; drop.classList.add('over'); } });
-  window.addEventListener('dragleave', e => { if (hasFiles(e) && --dragDepth <= 0) { dragDepth = 0; drop.classList.remove('over'); } });
+  window.addEventListener('dragenter', e => { if (hasFiles(e)) { dragDepth++; dropZones.forEach(z => z.classList.add('over')); } });
+  window.addEventListener('dragleave', e => { if (hasFiles(e) && --dragDepth <= 0) { dragDepth = 0; dropZones.forEach(z => z.classList.remove('over')); } });
   window.addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
   window.addEventListener('drop', e => {
     if (!hasFiles(e)) return;
     e.preventDefault();
     dragDepth = 0;
-    drop.classList.remove('over');
+    dropZones.forEach(z => z.classList.remove('over'));
     const file = e.dataTransfer.files[0];
-    if (file) { switchTab('quote'); importFile(file); }
+    if (file) takeFile(file);
+  });
+
+  // A screenshot on the clipboard can be pasted straight in (Ctrl+V or Cmd+V).
+  window.addEventListener('paste', e => {
+    const file = e.clipboardData && [...e.clipboardData.files].find(isImage);
+    if (!file) return;
+    e.preventDefault();
+    switchTab('quote');
+    readPhoto(file);
   });
 
   /* ---------------- quote history ---------------- */
@@ -1200,6 +1620,7 @@
       perItem: round2(r.perItem),
       total: r.total,
       grams: round2(r.grams),
+      purgeGrams: round2(r.purgeGrams),
       printHours: round2(r.printHours),
       job: clone(job),
     });
@@ -1217,10 +1638,10 @@
     // Text that starts with = + - @ would be run as a formula by spreadsheet apps, so it is prefixed.
     const text = v => { const s = String(v ?? ''); return /^[=+\-@\t\r]/.test(s) ? "'" + s : s; };
     const cell = v => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    const head = ['Date', 'Customer', 'Item', 'Quantity', 'Price per item (EUR)', 'Total (EUR)', 'Filament (g)', 'Print time (h)'];
+    const head = ['Date', 'Customer', 'Item', 'Quantity', 'Price per item (EUR)', 'Total (EUR)', 'Filament (g)', 'Purge (g)', 'Print time (h)'];
     const lines = shownQuotes.map(q => [
       q.date, text(q.customer), text(q.item), q.qty,
-      num(q.perItem).toFixed(2), num(q.total).toFixed(2), num(q.grams).toFixed(1), num(q.printHours).toFixed(2),
+      num(q.perItem).toFixed(2), num(q.total).toFixed(2), num(q.grams).toFixed(1), num(q.purgeGrams).toFixed(1), num(q.printHours).toFixed(2),
     ].map(cell).join(','));
     const blob = new Blob(['﻿' + [head.join(','), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const name = `print-quotes-${todayISO()}.csv`;
@@ -1288,6 +1709,7 @@
   }
   function renderSettings() {
     $$('[data-setting]').forEach(el => { el.value = settings[el.dataset.setting]; });
+    $('#apiKey').value = getApiKey();
     renderSettingsFilaments();
     renderWear();
   }
@@ -1308,6 +1730,13 @@
     const t = settings.filaments[+row.dataset.i];
     t[k] = k === 'price' ? num(e.target.value) : e.target.value;
     settingsChanged();
+  });
+
+  $('#apiKey').addEventListener('input', e => {
+    try {
+      const key = e.target.value.trim();
+      if (key) localStorage.setItem(KEYS.apiKey, key); else localStorage.removeItem(KEYS.apiKey);
+    } catch { toast('Could not save the key. Browser storage is blocked or full.'); }
   });
 
   $('#setFilaments').addEventListener('click', e => {
