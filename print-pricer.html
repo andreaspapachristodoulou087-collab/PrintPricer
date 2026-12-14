@@ -773,7 +773,7 @@
   // What customer quotes show about the business, and how they are numbered and taxed.
   const DEFAULT_BUSINESS = {
     name: '', logo: '', contact: '', payment: '', terms: '',
-    vatRate: 19,   // % added on top of the price
+    vatRate: 0,    // % added on top of the price; 0 leaves VAT off the quote
     validDays: 30, // the quote's "valid until" date is this many days after its date
     nextNumber: 1, // the next saved quote is Q-0001
   };
