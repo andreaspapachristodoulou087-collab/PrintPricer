@@ -284,6 +284,17 @@
   }
   label.plate { cursor: pointer; }
   .plate.on { border-color: var(--accent); background: var(--accent-soft); }
+  .parts-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .part-chip {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 1px; max-width: 100%; min-width: 0;
+    padding: 8px 12px; border: 1px solid var(--hairline); border-radius: 14px; background: var(--fill);
+    color: var(--text); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer;
+    transition: border-color .15s, background-color .15s;
+  }
+  .part-chip span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .part-chip small { font-size: 12px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .part-chip.on { border-color: var(--accent); background: var(--accent-soft); }
+  .parts-note { margin: 10px 0 0; }
   .plate input { flex: none; accent-color: var(--accent); margin: 0; }
   .plate img, .plate .noimg { width: 44px; height: 44px; flex: none; border-radius: 10px; object-fit: contain; background: var(--fill); }
   .plate-main { display: flex; flex-direction: column; min-width: 0; }
@@ -312,6 +323,8 @@
   .fil-row .fil-rm { grid-area: rm; }
   .fil-note { grid-column: 1 / -1; font-size: 12px; color: var(--warn); }
   .card-actions { margin-top: 10px; }
+  #partsCard .card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  #partsCard .card-actions .push { margin-left: auto; }
   .divider { border: 0; border-top: 1px solid var(--hairline); margin: 16px 0; }
 
   /* ---------- price summary ---------- */
@@ -484,6 +497,7 @@
     .history .c-customer { grid-area: customer; }
     .history .c-each { grid-area: each; }
     .history .c-each::before { content: attr(data-qty) " × "; }
+    .history .c-each.multi::before { content: none; }
     .history .c-date { grid-area: date; }
     .history .c-customer, .history .c-each, .history .c-date { font-size: 13px; color: var(--muted); }
     .history .c-qty { display: none; }
@@ -527,6 +541,17 @@
   <section id="tab-quote" class="tabpanel" role="tabpanel">
     <div class="grid">
       <div class="stack">
+        <div class="card" id="partsCard">
+          <div id="partsHead"></div>
+          <div class="fields">
+            <label class="field full"><span class="label" id="itemLabel">Item name</span><input type="text" data-job="item" autocomplete="off"></label>
+          </div>
+          <div class="card-actions">
+            <button type="button" class="btn small quiet" id="addPart">+ Add another part</button>
+            <button type="button" class="btn small quiet push" id="removePart" hidden>Remove this part</button>
+          </div>
+        </div>
+
         <div class="import-row">
           <button type="button" class="drop" id="drop">
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
@@ -626,9 +651,8 @@
         <div class="card">
           <h2>Quote details</h2>
           <div class="fields">
-            <label class="field full"><span class="label">Item name</span><input type="text" data-job="item" autocomplete="off"></label>
-            <label class="field"><span class="label">Customer</span><input type="text" data-job="customer" autocomplete="off"></label>
-            <label class="field"><span class="label">Date</span><input type="date" data-job="date"></label>
+            <label class="field"><span class="label">Customer</span><input type="text" data-order="customer" autocomplete="off"></label>
+            <label class="field"><span class="label">Date</span><input type="date" data-order="date"></label>
           </div>
           <div class="save-row">
             <button type="button" class="btn primary" id="customerQuote"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>Customer quote</button>
@@ -872,9 +896,10 @@
     const t = settings.filaments[0];
     return { typeId: t ? t.id : 'custom', label: '', color: '', grams: '', purge: '', price: t ? t.price : '', custom: false };
   }
+  // One part of an order: what is printed, how many, and the time around it.
   function blankJob() {
     return {
-      item: '', customer: '', date: todayISO(),
+      item: '',
       filaments: [newFilamentRow()],
       printH: '', printM: '', itemsPerPrint: 1, qty: 1,
       designH: '', designM: '', postH: '', postM: '',
@@ -887,8 +912,24 @@
     j.filaments = j.filaments.map(f => ({ ...newFilamentRow(), ...f }));
     return j;
   }
-  let job = normaliseJob(loadJSON(KEYS.draft, null));
-  job.date = todayISO();
+  // An order is one customer and date with one or more parts. `job` is the part being edited.
+  // Older drafts and quotes hold a single job with the customer and date inside it.
+  function normaliseOrder(raw) {
+    const o = raw && typeof raw === 'object' ? raw : {};
+    const partsIn = Array.isArray(o.parts) && o.parts.length ? o.parts : [o];
+    const parts = partsIn.map(p => {
+      const { customer, date, ...part } = normaliseJob(p);
+      return part;
+    });
+    const active = Math.min(parts.length - 1, Math.max(0, Math.floor(num(o.active))));
+    return { customer: o.customer || '', date: o.date || todayISO(), parts, active };
+  }
+  // The order as stored with a quote, without which part happened to be open.
+  const orderRecord = o => clone({ customer: o.customer, date: o.date, parts: o.parts });
+
+  let order = normaliseOrder(loadJSON(KEYS.draft, null));
+  order.date = todayISO();
+  let job = order.parts[order.active];
 
   let quotes = loadJSON(KEYS.quotes, []);
   if (!Array.isArray(quotes)) quotes = [];
@@ -915,7 +956,7 @@
   let photoJob = null; // { fileName, thumb, controller } while a picture is being read
 
   const saveSettings = () => { if (!saveJSON(KEYS.settings, settings)) toast('Could not save settings. Browser storage is blocked or full.'); };
-  const saveDraft = () => saveJSON(KEYS.draft, job);
+  const saveDraft = () => saveJSON(KEYS.draft, order);
 
   /* ---------------- pricing ---------------- */
   function wearPerHour(s) {
@@ -928,7 +969,8 @@
 
   // Filament, purge and print time describe one print, which makes `itemsPerPrint` items.
   // Everything is scaled to the ordered quantity; design time and per-order extras are charged once.
-  function calculate(job, s) {
+  // With `minimum` off the minimum order is left to calculateOrder, which applies it to the whole order.
+  function calculate(job, s, minimum = true) {
     const qty = Math.max(1, Math.floor(num(job.qty)));
     const perPrint = Math.max(1, Math.floor(num(job.itemsPerPrint)));
     const runs = qty / perPrint;
@@ -950,17 +992,54 @@
     const cost = material + purge + electricity + wear + failure + labour + extras;
     const margin = cost * num(s.margin) / 100;
     const subtotal = cost + margin;
-    const total = cost > 0 ? round2(Math.max(subtotal, num(s.minOrder))) : 0;
+    const total = cost > 0 ? round2(minimum ? Math.max(subtotal, num(s.minOrder)) : subtotal) : 0;
     const topUp = Math.max(0, total - subtotal);
 
     return { qty, perPrint, printHours, grams, purgeGrams, labourHours, material, purge, electricity, wear, failure, labour, extras, cost, margin, subtotal, topUp, total, perItem: total / qty };
   }
 
+  // Prices every part, then raises the order as a whole to the minimum. Any top-up is shared
+  // between the parts by price, and each part's total is rounded so the parts add up to the order.
+  function calculateOrder(o, s) {
+    const parts = o.parts.map(p => calculate(p, s, false));
+    const cost = parts.reduce((t, r) => t + r.cost, 0);
+    const subtotal = parts.reduce((t, r) => t + r.subtotal, 0);
+    const total = cost > 0 ? round2(Math.max(subtotal, num(s.minOrder))) : 0;
+    const topUp = Math.max(0, total - subtotal);
+    parts.forEach(r => {
+      const share = subtotal > 0 ? r.subtotal / subtotal : 0;
+      r.topUp = topUp * share;
+      r.total = round2(total * share);
+    });
+    const drift = round2(total - parts.reduce((t, r) => t + r.total, 0));
+    if (drift && parts.length) { const top = parts.reduce((a, b) => (b.total > a.total ? b : a)); top.total = round2(top.total + drift); }
+    parts.forEach(r => { r.perItem = r.total / r.qty; });
+    const sum = k => parts.reduce((t, r) => t + r[k], 0);
+    return { parts, cost, subtotal, topUp, total, qty: sum('qty'), grams: sum('grams'), purgeGrams: sum('purgeGrams'), printHours: sum('printHours') };
+  }
+
+  const partName = (p, i) => String(p.item).trim() || `Part ${i + 1}`;
+
+  function renderParts(o) {
+    const many = order.parts.length > 1;
+    $('#partsHead').innerHTML = many ? `<h2>Parts</h2><div class="parts-bar" role="tablist" aria-label="Parts in this quote">${order.parts.map((p, i) => `
+        <button type="button" class="part-chip${i === order.active ? ' on' : ''}" role="tab" aria-selected="${i === order.active}" data-part="${i}">
+          <span>${esc(partName(p, i))}</span><small>${o.parts[i].qty} × ${fmt(o.parts[i].perItem)} = ${fmt(o.parts[i].total)}</small>
+        </button>`).join('')}</div>` : '';
+    $('#itemLabel').textContent = many ? `Part ${order.active + 1} name` : 'Item name';
+    $('#addPart').textContent = many ? '+ Add part' : '+ Add another part';
+    $('#removePart').hidden = !many;
+  }
+
   function renderSummary() {
-    const r = calculate(job, settings);
+    const o = calculateOrder(order, settings);
+    const r = o.parts[order.active];
+    const many = order.parts.length > 1;
     $('#perItem').textContent = fmt(r.perItem);
-    $('#orderTotal').textContent = fmt(r.total);
-    $('#orderLabel').textContent = r.qty === 1 ? 'Order total' : `Order total · ${r.qty} items`;
+    $('#orderTotal').textContent = fmt(o.total);
+    $('#orderLabel').textContent = many ? `Quote total · ${order.parts.length} parts`
+      : r.qty === 1 ? 'Order total' : `Order total · ${r.qty} items`;
+    renderParts(o);
 
     const share = v => (r.total > 0 ? Math.round(v / r.total * 100) + '%' : '–');
     const row = (label, sub, value, cls = '') => `<tr class="${cls}">
@@ -978,8 +1057,8 @@
     html += row('Extras', 'Packaging, inserts, etc.', r.extras);
     html += row('Total cost', '', r.cost, 'sum');
     html += row('Margin', `${fmtNum(num(settings.margin))}% on cost`, r.margin);
-    if (r.topUp >= 0.005) html += row('Minimum order top-up', `Raised to the ${fmt(num(settings.minOrder))} minimum`, r.topUp);
-    html += row('Final price', '', r.total, 'final');
+    if (r.topUp >= 0.005) html += row('Minimum order top-up', many ? `Share of raising the quote to the ${fmt(num(settings.minOrder))} minimum` : `Raised to the ${fmt(num(settings.minOrder))} minimum`, r.topUp);
+    html += row(many ? 'Part price' : 'Final price', '', r.total, 'final');
     $('#breakdownBody').innerHTML = html;
   }
 
@@ -991,6 +1070,7 @@
   /* ---------------- job form ---------------- */
   function syncJobInputs() {
     $$('[data-job]').forEach(el => { el.value = job[el.dataset.job] ?? ''; });
+    $$('[data-order]').forEach(el => { el.value = order[el.dataset.order] ?? ''; });
   }
 
   const cleanColor = c => (/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(c || '') ? c : '');
@@ -1019,7 +1099,7 @@
 
   // Keeps job rows in step with the saved filament list (prices, renamed or removed types).
   function relinkJobFilaments() {
-    job.filaments.forEach(f => {
+    order.parts.flatMap(p => p.filaments).forEach(f => {
       const t = settings.filaments.find(t => t.id === f.typeId);
       if (t) { if (!f.custom) f.price = t.price; f.name = t.name; return; }
       if (f.typeId !== 'custom') { f.label = f.label || f.name || ''; f.typeId = 'custom'; }
@@ -1027,10 +1107,45 @@
   }
 
   $('#tab-quote').addEventListener('input', e => {
-    const key = e.target.dataset.job;
-    if (!key) return;
-    job[key] = e.target.value;
+    const { job: key, order: orderKey } = e.target.dataset;
+    if (key) job[key] = e.target.value;
+    else if (orderKey) order[orderKey] = e.target.value;
+    else return;
     jobChanged();
+  });
+
+  // Shows part `i` in the form. Anything read from a file or photo belonged to the part that was open.
+  function showPart(i) {
+    order.active = i;
+    job = order.parts[i];
+    clearImport();
+    showImportError('');
+    syncJobInputs();
+    renderJobFilaments();
+    jobChanged();
+  }
+  // Puts a whole order in the form, such as a fresh one or one opened from History.
+  function loadOrder(o) {
+    order = o;
+    showPart(order.active);
+  }
+
+  $('#partsHead').addEventListener('click', e => {
+    const chip = e.target.closest('[data-part]');
+    if (chip && +chip.dataset.part !== order.active) showPart(+chip.dataset.part);
+  });
+  $('#addPart').addEventListener('click', () => {
+    order.parts.push(blankJob());
+    showPart(order.parts.length - 1);
+    $('[data-job="item"]').focus();
+  });
+  $('#removePart').addEventListener('click', e => {
+    confirmClick(e.currentTarget, 'Remove this part?', () => {
+      order.parts.splice(order.active, 1);
+      showPart(Math.min(order.active, order.parts.length - 1));
+      const btn = $('#removePart');
+      delete btn.dataset.armed; btn.textContent = 'Remove this part'; btn.classList.remove('danger');
+    });
   });
 
   $('#jobFilaments').addEventListener('input', e => {
@@ -1069,7 +1184,7 @@
       const name = f.label.trim();
       const t = { id: uid(), name, price: num(f.price) };
       settings.filaments.push(t);
-      job.filaments.forEach(o => {
+      order.parts.flatMap(p => p.filaments).forEach(o => {
         if (o.typeId === 'custom' && o.label.trim().toLowerCase() === name.toLowerCase()) {
           o.typeId = t.id; o.name = name; o.custom = false;
           if (!num(o.price)) o.price = t.price;
@@ -1093,12 +1208,7 @@
 
   $('#clearJob').addEventListener('click', e => {
     confirmClick(e.currentTarget, 'Clear everything?', () => {
-      job = blankJob();
-      clearImport();
-      showImportError('');
-      syncJobInputs();
-      renderJobFilaments();
-      jobChanged();
+      loadOrder(normaliseOrder(null));
       const btn = $('#clearJob');
       delete btn.dataset.armed; btn.textContent = 'Clear'; btn.classList.remove('danger');
     });
@@ -1924,7 +2034,7 @@ Fill in:
         <td class="c-customer">${esc(q.customer) || '<span class="hint">–</span>'}</td>
         <td class="c-item">${esc(q.item)}</td>
         <td class="num c-qty">${esc(q.qty)}</td>
-        <td class="num c-each" data-qty="${esc(q.qty)}">${fmt(num(q.perItem))}</td>
+        ${quoteParts(q) > 1 ? `<td class="num c-each multi">${quoteParts(q)} parts</td>` : `<td class="num c-each" data-qty="${esc(q.qty)}">${fmt(num(q.perItem))}</td>`}
         <td class="num amount c-total">${fmt(num(q.total))}</td>
         <td class="actions">
           <button type="button" class="btn small" data-act="load" title="Open in the calculator, using your current rates">Open</button><button type="button" class="btn small" data-act="send" title="Customer quote, as a PDF or image">PDF</button><button type="button" class="btn small" data-act="delete">Delete</button>
@@ -1943,20 +2053,63 @@ Fill in:
     $('#historyCount').textContent = quotes.length ? quotes.length : '';
   }
 
-  // Says why the current job cannot be quoted yet, or returns its price.
+  const quoteParts = q => (Array.isArray(q.items) ? q.items.length : 1);
+
+  // Says why the current order cannot be quoted yet, or returns its price.
+  // A part that cannot be quoted is opened, so its problem is in front of the user.
   function readyToQuote() {
-    const r = calculate(job, settings);
-    if (!String(job.item).trim()) {
-      toast('Give the item a name first');
-      $('[data-job="item"]').focus();
-      return null;
+    const o = calculateOrder(order, settings);
+    const many = order.parts.length > 1;
+    for (let i = 0; i < order.parts.length; i++) {
+      const fail = message => {
+        if (i !== order.active) showPart(i);
+        toast(message);
+        return null;
+      };
+      if (!String(order.parts[i].item).trim()) {
+        fail(many ? `Give part ${i + 1} a name first` : 'Give the item a name first');
+        $('[data-job="item"]').focus();
+        return null;
+      }
+      if (o.parts[i].cost <= 0) {
+        return fail(many ? `Nothing to price in “${partName(order.parts[i], i)}” yet. Add filament or print time.` : 'Nothing to price yet. Add filament or print time.');
+      }
     }
-    if (r.total <= 0) { toast('Nothing to price yet. Add filament or print time.'); return null; }
-    return r;
+    return o;
   }
 
-  // A saved quote is the same job if its inputs and price match, so saving twice does not make a duplicate.
-  const sameJob = (q, r) => q.total === r.total && JSON.stringify(q.job) === JSON.stringify(job);
+  // A saved quote is the same order if its inputs and price match, so saving twice does not make a duplicate.
+  const sameJob = (q, o) => q.total === o.total && !!q.order && JSON.stringify(q.order) === JSON.stringify(orderRecord(order));
+
+  // What a saved quote records about the current order. Each part keeps its own price and cost split;
+  // `job` holds the first part, as quotes from before parts did.
+  function quoteRecord(o) {
+    const items = order.parts.map((p, i) => {
+      const r = o.parts[i];
+      return {
+        item: String(p.item).trim(), qty: r.qty, perItem: round2(r.perItem), total: r.total,
+        grams: round2(r.grams), purgeGrams: round2(r.purgeGrams), printHours: round2(r.printHours),
+        parts: costParts(p, r, settings),
+      };
+    });
+    const parts = {};
+    items.forEach(it => { for (const k in it.parts) parts[k] = Math.round(((parts[k] || 0) + it.parts[k]) * 10000) / 10000; });
+    return {
+      date: order.date || todayISO(),
+      customer: String(order.customer).trim(),
+      item: items.map(it => it.item).join(', '),
+      qty: o.qty,
+      perItem: round2(o.total / o.qty),
+      total: o.total,
+      grams: round2(o.grams),
+      purgeGrams: round2(o.purgeGrams),
+      printHours: round2(o.printHours),
+      parts,
+      items,
+      job: { ...clone(order.parts[0]), customer: order.customer, date: order.date },
+      order: orderRecord(order),
+    };
+  }
 
   // The cost split behind the customer's simple breakdown. Stored with the quote,
   // so later changes to the rates do not change a quote that was already sent.
@@ -1969,29 +2122,15 @@ Fill in:
   }
 
   function saveQuote({ quiet = false } = {}) {
-    const r = readyToQuote();
-    if (!r) return null;
-    const existing = quotes.find(q => sameJob(q, r));
+    const o = readyToQuote();
+    if (!o) return null;
+    const existing = quotes.find(q => sameJob(q, o));
     if (existing) {
       if (!quiet) toast(existing.number ? `Already saved as ${existing.number}` : 'Already saved');
       return existing;
     }
     const n = nextNumber();
-    const q = {
-      id: uid(), created: Date.now(),
-      number: quoteNo(n),
-      date: job.date || todayISO(),
-      customer: String(job.customer).trim(),
-      item: String(job.item).trim(),
-      qty: r.qty,
-      perItem: round2(r.perItem),
-      total: r.total,
-      grams: round2(r.grams),
-      purgeGrams: round2(r.purgeGrams),
-      printHours: round2(r.printHours),
-      parts: costParts(job, r, settings),
-      job: clone(job),
-    };
+    const q = { id: uid(), created: Date.now(), number: quoteNo(n), ...quoteRecord(o) };
     quotes.unshift(q);
     if (!saveJSON(KEYS.quotes, quotes)) {
       quotes.shift();
@@ -2012,7 +2151,7 @@ Fill in:
     const head = ['Date', 'Quote no.', 'Customer', 'Item', 'Quantity', 'Price per item (EUR)', 'Total (EUR)', 'Filament (g)', 'Purge (g)', 'Print time (h)'];
     const lines = shownQuotes.map(q => [
       q.date, q.number || '', text(q.customer), text(q.item), q.qty,
-      num(q.perItem).toFixed(2), num(q.total).toFixed(2), num(q.grams).toFixed(1), num(q.purgeGrams).toFixed(1), num(q.printHours).toFixed(2),
+      quoteParts(q) > 1 ? '' : num(q.perItem).toFixed(2), num(q.total).toFixed(2), num(q.grams).toFixed(1), num(q.purgeGrams).toFixed(1), num(q.printHours).toFixed(2),
     ].map(cell).join(','));
     const blob = new Blob(['﻿' + [head.join(','), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' });
     deliverFile(blob, `print-quotes-${todayISO()}.csv`, 'text/csv');
@@ -2067,7 +2206,8 @@ Fill in:
   // What the customer sees: the price split into a few plain lines. The margin and any
   // minimum-order top-up are spread over the lines in proportion, so the lines add up to the price.
   function quoteDoc(q, number) {
-    const j = normaliseJob(q.job ? clone(q.job) : null);
+    if (quoteParts(q) > 1) return multiQuoteDoc(q, number);
+    const j = normaliseJob(q.order ? clone(q.order.parts[0]) : q.job ? clone(q.job) : null);
     const r = calculate(j, settings);
     const parts = q.parts || costParts(j, r, settings);
     const qty = Math.max(1, Math.floor(num(q.qty)));
@@ -2101,6 +2241,44 @@ Fill in:
     return {
       number, date: longDate(date), valid: validDays ? longDate(addDays(date, validDays)) : '',
       customer: String(q.customer || '').trim(), item: String(q.item || '').trim(), qty,
+      lines, subtotal, vatRate, vat, total, perItem: total / qty,
+      name: String(business.name || '').trim(), contact: String(business.contact || '').trim(),
+      payment: String(business.payment || '').trim(), terms: String(business.terms || '').trim(),
+    };
+  }
+
+  // A quote for several parts lists each part with its quantity and price. Each part's price
+  // already carries its share of the margin and of any minimum-order top-up.
+  function multiQuoteDoc(q, number) {
+    const jobs = q.order && Array.isArray(q.order.parts) ? q.order.parts : [];
+    const lines = q.items.map((it, i) => {
+      const j = normaliseJob(jobs[i] ? clone(jobs[i]) : null);
+      const qty = Math.max(1, Math.floor(num(it.qty)));
+      const names = [...new Set(j.filaments
+        .filter(f => num(f.grams) + num(f.purge) > 0)
+        .map(f => (settings.filaments.find(t => t.id === f.typeId) || {}).name || f.label || '')
+        .filter(Boolean))];
+      const grams = num(it.grams), hours = num(it.printHours);
+      return {
+        label: it.item || `Part ${i + 1}`,
+        sub: [
+          qty > 1 ? `${qty} × ${fmt(num(it.total) / qty)}` : '',
+          grams ? `${fmtNum(grams)} g ${names.join(', ')}`.trim() : '',
+          hours ? `${fmtHours(hours)} of printing` : '',
+        ].filter(Boolean).join('  ·  '),
+        amount: round2(num(it.total)),
+      };
+    });
+    const subtotal = round2(num(q.total));
+    const vatRate = num(business.vatRate);
+    const vat = round2(subtotal * vatRate / 100);
+    const total = round2(subtotal + vat);
+    const date = q.date || todayISO();
+    const validDays = Math.floor(num(business.validDays));
+    const qty = q.items.reduce((t, it) => t + Math.max(1, Math.floor(num(it.qty))), 0);
+    return {
+      number, date: longDate(date), valid: validDays ? longDate(addDays(date, validDays)) : '',
+      customer: String(q.customer || '').trim(), item: `${q.items.length} parts`, qty, multi: true,
       lines, subtotal, vatRate, vat, total, perItem: total / qty,
       name: String(business.name || '').trim(), contact: String(business.contact || '').trim(),
       payment: String(business.payment || '').trim(), terms: String(business.terms || '').trim(),
@@ -2196,7 +2374,8 @@ Fill in:
     // Who it is for, and what.
     const info = [];
     if (d.customer) info.push(['Prepared for', d.customer, '']);
-    info.push(['Item', d.item, d.qty > 1 ? `Quantity: ${d.qty}` : '']);
+    if (d.multi) info.push(['Order', d.item, `${d.qty} items in total`]);
+    else info.push(['Item', d.item, d.qty > 1 ? `Quantity: ${d.qty}` : '']);
     const colW = (R - M - 32) / 2;
     let below = y;
     info.forEach(([k, v, sub], i) => {
@@ -2216,9 +2395,9 @@ Fill in:
     y += 26;
     for (const l of d.lines) {
       y += 11;
-      set(10.5, 600); put(l.label, M + 12, y);
       set(10.5, 400); put(fmt(l.amount), R - 12, y, 'right');
-      y += 15;
+      // Part names can be long, so the label wraps before the amount column.
+      set(10.5, 600); y = para(l.label, M + 12, y, R - M - 150, 14) + 1;
       if (l.sub) { set(9, 400, PAPER.muted); y = para(l.sub, M + 12, y, R - M - 150, 12.5); }
       y += 9;
       rule(M, R, y);
@@ -2239,7 +2418,7 @@ Fill in:
     set(11.5, 700); put('Total', tx + 12, y + 15);
     set(19, 700, PAPER.accent); put(fmt(d.total), R - 12, y + 11.5, 'right');
     y += 42;
-    if (d.qty > 1) {
+    if (d.qty > 1 && !d.multi) {
       y += 8;
       set(9, 400, PAPER.muted); put(`${fmt(d.perItem)} per item${d.vatRate > 0 ? ', including VAT' : ''}`, R - 12, y, 'right');
       y += 12;
@@ -2360,7 +2539,7 @@ Fill in:
 
     paper.removeAttribute('src');
     paper.setAttribute('aria-busy', 'true');
-    paper.alt = `${title}: ${doc.item}${doc.qty > 1 ? ' × ' + doc.qty : ''}, total ${fmt(doc.total)}${doc.vatRate > 0 ? ' including VAT' : ''}.`;
+    paper.alt = `${title}: ${doc.multi ? doc.lines.map(l => l.label).join(', ') : doc.item + (doc.qty > 1 ? ' × ' + doc.qty : '')}, total ${fmt(doc.total)}${doc.vatRate > 0 ? ' including VAT' : ''}.`;
     $('#quoteTip').hidden = !!(business.name || business.logo);
     const share = isTouch && !!navigator.canShare;
     $('#quotePdf').textContent = share ? 'Share PDF' : 'Download PDF';
@@ -2436,14 +2615,10 @@ Fill in:
   }
 
   $('#customerQuote').addEventListener('click', () => {
-    const r = readyToQuote();
-    if (!r) return;
-    const saved = quotes.find(q => sameJob(q, r));
-    openQuoteDialog(saved || {
-      date: job.date || todayISO(), customer: String(job.customer).trim(), item: String(job.item).trim(),
-      qty: r.qty, total: r.total, grams: r.grams, purgeGrams: r.purgeGrams, printHours: r.printHours,
-      parts: costParts(job, r, settings), job: clone(job),
-    }, !saved);
+    const o = readyToQuote();
+    if (!o) return;
+    const saved = quotes.find(q => sameJob(q, o));
+    openQuoteDialog(saved || quoteRecord(o), !saved);
   });
   $('#quotePdf').addEventListener('click', () => exportQuote('pdf'));
   $('#quotePng').addEventListener('click', () => exportQuote('png'));
@@ -2478,14 +2653,11 @@ Fill in:
     const q = quotes.find(x => x.id === id);
     if (!q) return;
     if (btn.dataset.act === 'load') {
-      job = normaliseJob(q.job ? clone(q.job) : null);
-      job.date = q.date;
-      clearImport();
-      showImportError('');
+      order = normaliseOrder(clone(q.order || q.job || null));
+      order.date = q.date;
+      order.active = 0;
       relinkJobFilaments();
-      syncJobInputs();
-      renderJobFilaments();
-      jobChanged();
+      loadOrder(order);
       switchTab('quote');
       toast('Quote opened. Prices use your current rates.');
     } else if (btn.dataset.act === 'send') {
