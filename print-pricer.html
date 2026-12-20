@@ -364,6 +364,20 @@
   .history .q-no { display: block; font-size: 12px; color: var(--muted); }
   .empty { margin: 28px 0 14px; text-align: center; color: var(--muted); }
 
+  /* ---------- parts library ---------- */
+  .lib-row {
+    display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--hairline); cursor: pointer;
+  }
+  .lib-row input[type=checkbox] { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .lib-main { flex: 1; min-width: 0; }
+  .lib-main strong { display: block; font-weight: 600; overflow-wrap: anywhere; }
+  .lib-main small, .lib-price small { display: block; font-size: 13px; color: var(--muted); }
+  .lib-price { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 650; }
+  .lib-price small { font-weight: 500; }
+  @media (hover: hover) { .lib-row:hover { background: var(--fill); } }
+  .lib-row:has(input:checked) { background: var(--accent-soft); }
+  .lib-row { margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: var(--radius-sm); }
+
   /* ---------- settings ---------- */
   .set-fil { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 30px; gap: 8px; align-items: center; }
   .set-fil + .set-fil { margin-top: 8px; }
@@ -523,6 +537,11 @@
         <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12.2V5a2 2 0 0 1 2-2h7.2a2 2 0 0 1 1.4.6l6.8 6.8a2 2 0 0 1 0 2.8l-7.2 7.2a2 2 0 0 1-2.8 0l-6.8-6.8A2 2 0 0 1 3 12.2z"/><circle cx="8" cy="8" r="1.3"/></svg>
         <span>Quote</span>
       </button>
+      <button type="button" class="tab" role="tab" data-tab="parts" aria-selected="false">
+        <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M4 7.5l8 4.5 8-4.5 M12 12v9"/></svg>
+        <span>Parts</span>
+        <span class="count" id="libraryCount"></span>
+      </button>
       <button type="button" class="tab" role="tab" data-tab="history" aria-selected="false">
         <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
         <span>History</span>
@@ -661,6 +680,19 @@
           </div>
         </div>
       </aside>
+    </div>
+  </section>
+
+  <!-- ================= PARTS ================= -->
+  <section id="tab-parts" class="tabpanel" role="tabpanel" hidden>
+    <div class="card">
+      <div class="toolbar">
+        <input type="search" id="librarySearch" placeholder="Search part, customer or date" aria-label="Search parts">
+        <span class="hint" id="librarySummary"></span>
+        <button type="button" class="btn primary push" id="libraryAdd" disabled>Add to quote</button>
+      </div>
+      <div id="libraryList"></div>
+      <p class="empty" id="libraryEmpty" hidden></p>
     </div>
   </section>
 
@@ -1098,8 +1130,8 @@
   }
 
   // Keeps job rows in step with the saved filament list (prices, renamed or removed types).
-  function relinkJobFilaments() {
-    order.parts.flatMap(p => p.filaments).forEach(f => {
+  function relinkJobFilaments(parts = order.parts) {
+    parts.flatMap(p => p.filaments).forEach(f => {
       const t = settings.filaments.find(t => t.id === f.typeId);
       if (t) { if (!f.custom) f.price = t.price; f.name = t.name; return; }
       if (f.typeId !== 'custom') { f.label = f.label || f.name || ''; f.typeId = 'custom'; }
@@ -2051,7 +2083,99 @@ Fill in:
       ? `${shownQuotes.length} ${shownQuotes.length === 1 ? 'quote' : 'quotes'} · ${fmt(sum)}`
       : '';
     $('#historyCount').textContent = quotes.length ? quotes.length : '';
+    renderLibrary();
   }
+
+  /* ---------------- parts library ---------------- */
+  // Every part from saved quotes, newest first. A part quoted more than once with the same
+  // name and inputs is listed once, with each time it was quoted.
+  let libraryParts = [];
+  const librarySelected = new Set();
+
+  function collectLibrary() {
+    const byKey = new Map();
+    const sorted = [...quotes].sort((a, b) => String(b.date).localeCompare(String(a.date)) || (b.created || 0) - (a.created || 0));
+    sorted.forEach(q => {
+      normaliseOrder(clone(q.order || q.job || null)).parts.forEach(p => {
+        const name = String(p.item).trim();
+        if (!name) return;
+        const { filaments, ...rest } = p;
+        const key = JSON.stringify([name.toLowerCase(), rest, filaments.map(f => [f.typeId, f.label, f.grams, f.purge, f.price])]);
+        const use = { customer: String(q.customer || '').trim(), date: q.date, number: q.number || '' };
+        const entry = byKey.get(key);
+        if (entry) entry.uses.push(use);
+        else byKey.set(key, { key, part: p, name, uses: [use] });
+      });
+    });
+    return [...byKey.values()];
+  }
+
+  function renderLibrary() {
+    libraryParts = collectLibrary();
+    const keys = new Set(libraryParts.map(e => e.key));
+    [...librarySelected].forEach(k => { if (!keys.has(k)) librarySelected.delete(k); });
+
+    const terms = $('#librarySearch').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const shown = libraryParts.filter(e => {
+      const haystack = [e.name, ...e.uses.flatMap(u => [u.customer, u.date, displayDate(u.date), u.number])].join(' ').toLowerCase();
+      return terms.every(t => haystack.includes(t));
+    });
+
+    $('#libraryList').innerHTML = shown.map(e => {
+      const p = normaliseJob(clone(e.part));
+      relinkJobFilaments([p]);
+      const r = calculate(p, settings, false);
+      const last = e.uses[0];
+      const who = [last.customer || 'No customer', displayDate(last.date), last.number].filter(Boolean).join(' · ');
+      const more = e.uses.length > 1 ? ` · quoted ${e.uses.length} times` : '';
+      return `<label class="lib-row">
+        <input type="checkbox" data-key="${esc(e.key)}"${librarySelected.has(e.key) ? ' checked' : ''}>
+        <span class="lib-main"><strong>${esc(e.name)}</strong><small>${esc(who + more)}</small></span>
+        <span class="lib-price">${fmt(r.perItem)} each<small>Qty ${r.qty} · today’s rates</small></span>
+      </label>`;
+    }).join('');
+
+    const empty = $('#libraryEmpty');
+    empty.hidden = shown.length > 0;
+    empty.textContent = libraryParts.length ? 'No parts match your search.' : 'No parts yet. Every part in a quote you save shows up here, ready to add to a new quote.';
+    $('#libraryCount').textContent = libraryParts.length ? libraryParts.length : '';
+    renderLibrarySelection();
+  }
+
+  function renderLibrarySelection() {
+    const n = librarySelected.size;
+    $('#librarySummary').textContent = n ? `${n} selected` : (libraryParts.length ? `${libraryParts.length} ${libraryParts.length === 1 ? 'part' : 'parts'}` : '');
+    const btn = $('#libraryAdd');
+    btn.disabled = !n;
+    btn.textContent = n > 1 ? `Add ${n} parts to quote` : 'Add to quote';
+  }
+
+  // A quote with one unnamed part and nothing priced in it is a blank one, so added parts replace it.
+  const isBlankOrder = () => order.parts.length === 1 && !String(order.parts[0].item).trim() && calculate(order.parts[0], settings).cost <= 0;
+
+  function addLibraryParts() {
+    const picked = libraryParts.filter(e => librarySelected.has(e.key));
+    if (!picked.length) return;
+    const added = picked.map(e => normaliseJob(clone(e.part)));
+    if (isBlankOrder()) order.parts = [];
+    const first = order.parts.length;
+    order.parts.push(...added);
+    relinkJobFilaments();
+    librarySelected.clear();
+    renderLibrary();
+    showPart(first);
+    switchTab('quote');
+    toast(added.length === 1 ? `Added “${partName(added[0], first)}” to the quote` : `Added ${added.length} parts to the quote`);
+  }
+
+  $('#librarySearch').addEventListener('input', renderLibrary);
+  $('#libraryList').addEventListener('change', e => {
+    const key = e.target.dataset.key;
+    if (key === undefined) return;
+    if (e.target.checked) librarySelected.add(key); else librarySelected.delete(key);
+    renderLibrarySelection();
+  });
+  $('#libraryAdd').addEventListener('click', addLibraryParts);
 
   const quoteParts = q => (Array.isArray(q.items) ? q.items.length : 1);
 
@@ -2761,6 +2885,7 @@ Fill in:
     relinkJobFilaments();
     renderJobFilaments();
     jobChanged();
+    renderLibrary();
   }
 
   $('#tab-settings').addEventListener('input', e => {
