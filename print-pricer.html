@@ -342,6 +342,9 @@
   .breakdown .share { color: var(--muted); font-size: 13px; }
   .breakdown tr.sum td { font-weight: 650; border-top: 1.5px solid var(--hairline-strong); }
   .breakdown tr.final td { font-weight: 700; font-size: 16px; border-top: 1.5px solid var(--hairline-strong); }
+  .breakdown tr.mine td { color: var(--muted); font-size: 14px; }
+  .breakdown tr.final + tr.mine td { border-top: 1.5px dashed var(--hairline-strong); }
+  .breakdown tr.profit td { font-weight: 700; color: var(--text); }
   .save-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
   .save-row .primary { flex: 1; }
   .btn svg { width: 17px; height: 17px; margin-right: 7px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -379,7 +382,8 @@
   .lib-row { margin: 0 -10px; padding-left: 10px; padding-right: 10px; border-radius: var(--radius-sm); }
 
   /* ---------- settings ---------- */
-  .set-fil { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 30px; gap: 8px; align-items: center; }
+  .set-fil, .set-fil-head { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 30px; gap: 8px; align-items: center; }
+  .set-fil-head { font-size: 12px; color: var(--muted); font-weight: 600; margin-bottom: 6px; }
   .set-fil + .set-fil { margin-top: 8px; }
   .wear-out { margin: 14px 0 0; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--fill); font-size: 14px; }
   .settings-foot { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 0 4px; }
@@ -499,6 +503,12 @@
     .fil-row .unit::before { content: attr(data-label); display: block; margin: 0 0 3px 2px; font-size: 11px; font-weight: 600; color: var(--muted); }
     .fil-row .unit em { top: auto; bottom: 20px; transform: translateY(50%); }
     .fil-row + .fil-row { margin-top: 14px; }
+    .set-fil-head { display: none; }
+    .set-fil { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 30px; grid-template-areas: "name name rm" "price paid ."; }
+    .set-fil > input { grid-area: name; } .set-fil .set-price { grid-area: price; } .set-fil .set-paid { grid-area: paid; } .set-fil .icon-btn { grid-area: rm; }
+    .set-fil .unit::before { content: attr(data-label); display: block; margin: 0 0 3px 2px; font-size: 11px; font-weight: 600; color: var(--muted); }
+    .set-fil .unit em { top: auto; bottom: 20px; transform: translateY(50%); }
+    .set-fil + .set-fil { margin-top: 14px; }
     .total { padding: 12px 14px; }
     .total strong { font-size: 23px; }
     /* History rows become stacked cards so nothing needs sideways scrolling. */
@@ -722,6 +732,7 @@
     <div class="settings-grid">
       <div class="card">
         <h2>Filaments</h2>
+        <p class="hint card-intro">Client price is what you charge per kg. You paid is what the spool cost you; it only changes your profit, never the quote. Leave it empty if it is the same.</p>
         <div id="setFilaments"></div>
         <div class="card-actions"><button type="button" class="btn small quiet" id="addSetFilament">+ Add filament</button></div>
       </div>
@@ -1262,6 +1273,12 @@
   // Cost of one filament row: what goes into the model plus what is purged, both at the row's €/kg.
   const filamentCost = f => (num(f.grams) + num(f.purge)) / 1000 * num(f.price);
 
+  // What a kg of this row's filament really cost you: the saved type's "you paid", or else its price.
+  function paidPerKg(f, s) {
+    const t = s.filaments.find(t => t.id === f.typeId);
+    return t && num(t.paid) > 0 ? num(t.paid) : num(f.price);
+  }
+
   // Filament, purge and print time describe one print, which makes `itemsPerPrint` items.
   // Everything is scaled to the ordered quantity; design time and per-order extras are charged once.
   // With `minimum` off the minimum order is left to calculateOrder, which applies it to the whole order.
@@ -1279,6 +1296,9 @@
     const electricity = printHours * num(s.printerPower) / 1000 * num(s.electricityPrice);
     const wear = printHours * wearPerHour(s);
     const failure = (material + purge + electricity + wear) * num(s.failureBuffer) / 100;
+    // The same costs with filament at what you paid for it, for your profit. The quote never uses these.
+    const filamentPaid = job.filaments.reduce((t, f) => t + (num(f.grams) + num(f.purge)) / 1000 * paidPerKg(f, s), 0) * runs;
+    const failurePaid = (filamentPaid + electricity + wear) * num(s.failureBuffer) / 100;
 
     const labourHours = num(job.designH) + num(job.designM) / 60 + (num(job.postH) + num(job.postM) / 60) * qty;
     const labour = labourHours * num(s.labourRate);
@@ -1289,8 +1309,10 @@
     const subtotal = cost + margin;
     const total = cost > 0 ? round2(minimum ? Math.max(subtotal, num(s.minOrder)) : subtotal) : 0;
     const topUp = Math.max(0, total - subtotal);
+    const realCost = filamentPaid + electricity + wear + failurePaid + labour + extras;
 
-    return { qty, perPrint, printHours, grams, purgeGrams, labourHours, material, purge, electricity, wear, failure, labour, extras, cost, margin, subtotal, topUp, total, perItem: total / qty };
+    return { qty, perPrint, printHours, grams, purgeGrams, labourHours, material, purge, electricity, wear, failure, labour, extras, cost, margin, subtotal, topUp, total, perItem: total / qty,
+      filamentPaid, realCost, profit: total - realCost };
   }
 
   // Prices every part, then raises the order as a whole to the minimum. Any top-up is shared
@@ -1308,7 +1330,7 @@
     });
     const drift = round2(total - parts.reduce((t, r) => t + r.total, 0));
     if (drift && parts.length) { const top = parts.reduce((a, b) => (b.total > a.total ? b : a)); top.total = round2(top.total + drift); }
-    parts.forEach(r => { r.perItem = r.total / r.qty; });
+    parts.forEach(r => { r.perItem = r.total / r.qty; r.profit = r.total - r.realCost; });
     const sum = k => parts.reduce((t, r) => t + r[k], 0);
     return { parts, cost, subtotal, topUp, total, qty: sum('qty'), grams: sum('grams'), purgeGrams: sum('purgeGrams'), printHours: sum('printHours') };
   }
@@ -1354,6 +1376,9 @@
     html += row('Margin', `${fmtNum(num(settings.margin))}% on cost`, r.margin);
     if (r.topUp >= 0.005) html += row('Minimum order top-up', many ? `Share of raising the quote to the ${fmt(num(settings.minOrder))} minimum` : `Raised to the ${fmt(num(settings.minOrder))} minimum`, r.topUp);
     html += row(many ? 'Part price' : 'Final price', '', r.total, 'final');
+    // Only for you: what the filament really cost and what you keep. Labour counts as your pay, not profit.
+    if (Math.abs(r.filamentPaid - (r.material + r.purge)) >= 0.005) html += row('Filament you paid', 'At your own cost per kg', r.filamentPaid, 'mine');
+    html += row('Your profit', 'Price minus your real costs', r.profit, 'mine profit');
     $('#breakdownBody').innerHTML = html;
   }
 
@@ -3062,9 +3087,13 @@ Fill in:
   function renderSettingsFilaments() {
     $('#setFilaments').innerHTML = settings.filaments.map((t, i) => `<div class="set-fil" data-i="${i}">
         <input type="text" value="${esc(t.name)}" data-k="name" placeholder="Name, e.g. PLA Matte" aria-label="Filament name" autocomplete="off">
-        <span class="unit"><input type="number" min="0" step="any" inputmode="decimal" value="${esc(t.price)}" data-k="price" aria-label="Price per kilogram"><em>€/kg</em></span>
+        <span class="unit set-price" data-label="Client price"><input type="number" min="0" step="any" inputmode="decimal" value="${esc(t.price)}" data-k="price" aria-label="Client price per kilogram"><em>€/kg</em></span>
+        <span class="unit set-paid" data-label="You paid"><input type="number" min="0" step="any" inputmode="decimal" value="${esc(t.paid ?? '')}" data-k="paid" placeholder="${esc(t.price)}" aria-label="What you paid per kilogram"><em>€/kg</em></span>
         <button type="button" class="icon-btn" data-act="remove" aria-label="Remove filament">×</button>
-      </div>`).join('') || '<p class="hint">No saved filaments. Add one to pick it on the Quote tab.</p>';
+      </div>`).join('');
+    $('#setFilaments').innerHTML = settings.filaments.length
+      ? '<div class="set-fil-head"><span>Filament</span><span>Client price</span><span>You paid</span></div>' + $('#setFilaments').innerHTML
+      : '<p class="hint">No saved filaments. Add one to pick it on the Quote tab.</p>';
   }
   function renderWear() {
     $('#wearOut').textContent = `Wear cost: ${fmt(wearPerHour(settings))} per print hour (printer price ÷ lifetime + maintenance).`;
@@ -3165,7 +3194,8 @@ Fill in:
     const row = e.target.closest('.set-fil');
     if (!k || !row) return;
     const t = settings.filaments[+row.dataset.i];
-    t[k] = k === 'price' ? num(e.target.value) : e.target.value;
+    t[k] = k === 'price' ? num(e.target.value) : k === 'paid' ? (e.target.value === '' ? '' : num(e.target.value)) : e.target.value;
+    if (k === 'price') { const paid = $('[data-k="paid"]', row); if (paid) paid.placeholder = e.target.value; }
     settingsChanged();
   });
 
