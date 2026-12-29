@@ -769,8 +769,8 @@
         <p class="hint card-intro">Keeps your quotes, parts, rates and customer quote details the same on your Mac and iPhone. They are kept in your own Supabase project. The quote you are working on and your Anthropic key stay on each device.</p>
         <div id="syncSignedOut">
           <div class="fields">
-            <label class="field"><span class="label">Project URL</span><input type="url" id="syncUrl" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://xxxx.supabase.co"></label>
-            <label class="field"><span class="label">Publishable key</span><input type="text" id="syncKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sb_publishable_…"></label>
+            <label class="field" data-sync-project hidden><span class="label">Project URL</span><input type="url" id="syncUrl" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://xxxx.supabase.co"></label>
+            <label class="field" data-sync-project hidden><span class="label">Publishable key</span><input type="text" id="syncKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sb_publishable_…"></label>
             <label class="field"><span class="label">Email</span><input type="email" id="syncEmail" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
             <label class="field"><span class="label">Password</span><input type="password" id="syncPassword" autocomplete="current-password"></label>
           </div>
@@ -1023,6 +1023,8 @@
   // Supabase project, and merged with what is on this device each time the app opens, comes
   // back into view, or changes. Quotes merge by id: one deleted on either device stays deleted.
   // Settings and business details go by whichever device changed them last.
+  // Andrea's Supabase project. Both values are public: the data is guarded by sign-in and row-level security.
+  const SYNC_PROJECT = { url: 'https://hjfmxkxoxqxjchwmvofy.supabase.co', key: 'sb_publishable_Z-VKDJ-BiKXxFhYAEw3snQ_K00ZmuCP' };
   var syncState; // { url, key, email, session: { access, refresh, expiresAt, userId }, settingsAt, businessAt, bizSig, baseIds, lastSync }
   let syncApplying = false, syncRunning = false, syncAgain = false, syncTimer;
 
@@ -1204,8 +1206,9 @@
       const when = syncState.lastSync ? new Date(syncState.lastSync).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'not yet';
       $('#syncWho').textContent = `Signed in as ${syncState.email}. Last synced: ${when}.`;
     } else {
-      $('#syncUrl').value = syncState.url || '';
-      $('#syncKey').value = syncState.key || '';
+      $('#syncUrl').value = syncState.url || SYNC_PROJECT.url;
+      $('#syncKey').value = syncState.key || SYNC_PROJECT.key;
+      $$('[data-sync-project]').forEach(el => { el.hidden = !!SYNC_PROJECT.url; });
       $('#syncEmail').value = syncState.email || '';
     }
   }
