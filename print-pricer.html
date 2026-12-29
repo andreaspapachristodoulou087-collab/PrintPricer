@@ -192,7 +192,7 @@
   .field.full { grid-column: 1 / -1; }
   .label { font-size: 13px; font-weight: 600; }
   .hint { font-size: 12px; color: var(--muted); }
-  input[type=text], input[type=password], input[type=number], input[type=date], input[type=search], select, textarea {
+  input[type=text], input[type=url], input[type=email], input[type=password], input[type=number], input[type=date], input[type=search], select, textarea {
     width: 100%; height: 40px; padding: 0 12px;
     border: 1px solid var(--hairline-strong); border-radius: var(--radius-sm); background: var(--field);
     box-shadow: inset 0 1px 1px rgba(16, 24, 40, .04);
@@ -385,6 +385,9 @@
   .settings-foot { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 0 4px; }
   .settings-foot .btn { margin-left: auto; }
   .card.wide { grid-column: 1 / -1; }
+  #syncCard .sync-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  #syncStatus:empty { display: none; }
+  #syncStatus.error { color: var(--danger); }
   .card-intro { margin: -8px 0 14px; }
   .fields.three { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 14px; }
   .logo-row { display: flex; align-items: center; gap: 10px; }
@@ -433,7 +436,7 @@
     .for-touch { display: inline; }
     .for-mouse { display: none; }
     /* iOS zooms the page when a focused field's text is under 16px. */
-    input[type=text], input[type=password], input[type=number], input[type=date], input[type=search], select, textarea { font-size: 16px; }
+    input[type=text], input[type=url], input[type=email], input[type=password], input[type=number], input[type=date], input[type=search], select, textarea { font-size: 16px; }
     input[type=date] { -webkit-appearance: none; appearance: none; min-width: 0; }
     input[type=date]::-webkit-date-and-time-value { text-align: left; }
     .btn.small { height: 36px; }
@@ -761,6 +764,28 @@
         <p class="hint">With a key from the <a href="https://platform.claude.com/" target="_blank" rel="noopener" class="link">Claude Console</a>, Claude reads your pictures instead, which also handles phone photos of a screen and other slicers. The key stays in this browser and is sent only to Anthropic. Each picture costs a few cents of API credit.</p>
       </div>
 
+      <div class="card wide" id="syncCard">
+        <h2>Sync between devices</h2>
+        <p class="hint card-intro">Keeps your quotes, parts, rates and customer quote details the same on your Mac and iPhone. They are kept in your own Supabase project. The quote you are working on and your Anthropic key stay on each device.</p>
+        <div id="syncSignedOut">
+          <div class="fields">
+            <label class="field"><span class="label">Project URL</span><input type="url" id="syncUrl" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://xxxx.supabase.co"></label>
+            <label class="field"><span class="label">Publishable key</span><input type="text" id="syncKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sb_publishable_…"></label>
+            <label class="field"><span class="label">Email</span><input type="email" id="syncEmail" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
+            <label class="field"><span class="label">Password</span><input type="password" id="syncPassword" autocomplete="current-password"></label>
+          </div>
+          <div class="card-actions"><button type="button" class="btn small" id="syncSignIn">Sign in and sync</button></div>
+        </div>
+        <div id="syncSignedIn" hidden>
+          <p class="hint" id="syncWho"></p>
+          <div class="card-actions sync-actions">
+            <button type="button" class="btn small" id="syncNow">Sync now</button>
+            <button type="button" class="btn small quiet" id="syncSignOut">Sign out</button>
+          </div>
+        </div>
+        <p class="hint" id="syncStatus" role="status"></p>
+      </div>
+
       <div class="card wide" id="businessCard">
         <h2>Customer quotes</h2>
         <p class="hint card-intro">Shown on the PDF and image you send to customers.</p>
@@ -824,6 +849,7 @@
     // Kept apart from the rates, so "Reset to defaults" does not wipe them.
     apiKey: 'printPricer.anthropicKey.v1',
     business: 'printPricer.business.v1',
+    sync: 'printPricer.sync.v1',
   };
 
   // What customer quotes show about the business, and how they are numbered and taxed.
@@ -887,8 +913,10 @@
     catch { return fallback; }
   }
   function saveJSON(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+    try { localStorage.setItem(key, JSON.stringify(value)); }
     catch { return false; }
+    noteChange(key);
+    return true;
   }
 
   let toastTimer;
@@ -989,6 +1017,238 @@
 
   const saveSettings = () => { if (!saveJSON(KEYS.settings, settings)) toast('Could not save settings. Browser storage is blocked or full.'); };
   const saveDraft = () => saveJSON(KEYS.draft, order);
+
+  /* ---------------- sync between devices ---------------- */
+  // Quotes, settings and business details are kept as one record per user in the person's own
+  // Supabase project, and merged with what is on this device each time the app opens, comes
+  // back into view, or changes. Quotes merge by id: one deleted on either device stays deleted.
+  // Settings and business details go by whichever device changed them last.
+  var syncState; // { url, key, email, session: { access, refresh, expiresAt, userId }, settingsAt, businessAt, bizSig, baseIds, lastSync }
+  let syncApplying = false, syncRunning = false, syncAgain = false, syncTimer;
+
+  const bizSig = b => { const { nextNumber, ...rest } = b; return JSON.stringify(rest); };
+  function loadSyncState() {
+    const s = loadJSON(KEYS.sync, null);
+    syncState = { settingsAt: 0, businessAt: 0, baseIds: [], ...(s && typeof s === 'object' ? s : {}) };
+    if (syncState.bizSig == null) syncState.bizSig = bizSig(business);
+  }
+  const saveSyncState = () => { try { localStorage.setItem(KEYS.sync, JSON.stringify(syncState)); } catch { /* sync just retries */ } };
+
+  // Called after every save. The quote number moving on is not counted as a business change, so
+  // saving a quote on one device does not undo a change to the terms made on the other.
+  function noteChange(key) {
+    if (!syncState || syncApplying) return;
+    if (key === KEYS.settings) syncState.settingsAt = Date.now();
+    else if (key === KEYS.business) {
+      const sig = bizSig(business);
+      if (sig !== syncState.bizSig) { syncState.bizSig = sig; syncState.businessAt = Date.now(); }
+    } else if (key !== KEYS.quotes) return;
+    saveSyncState();
+    scheduleSync();
+  }
+  function scheduleSync(delay = 1500) {
+    if (!syncState || !syncState.session) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => syncNow(), delay);
+  }
+
+  // The database hands JSON back with its keys reordered, so copies are compared key-sorted.
+  const stableJSON = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)
+    ? Object.fromEntries(Object.keys(x).sort().map(key => [key, x[key]])) : x));
+  const quoteNum = q => parseInt(String(q.number || '').replace(/\D/g, ''), 10) || 0;
+  function mergeDocs(local, remote, baseIds) {
+    if (!remote) return local;
+    const base = new Set(baseIds);
+    const localById = new Map(local.quotes.map(q => [q.id, q]));
+    const remoteById = new Map((Array.isArray(remote.quotes) ? remote.quotes : []).map(q => [q.id, q]));
+    const merged = [];
+    for (const [id, q] of localById) {
+      const r = remoteById.get(id);
+      if (r) merged.push(!q.number && r.number ? r : q);
+      else if (!base.has(id)) merged.push(q); // new here; otherwise it was deleted on the other device
+    }
+    for (const [id, r] of remoteById) {
+      if (!localById.has(id) && !base.has(id)) merged.push(r); // new there; otherwise deleted here
+    }
+    merged.sort((a, b) => (b.created || 0) - (a.created || 0));
+
+    // Ties go to the copy online, so a device's first sync takes the settings already there.
+    const useLocal = (field, at) => !remote[field] || (local[at] || 0) > (remote[at] || 0);
+    const settingsLocal = useLocal('settings', 'settingsAt');
+    const businessLocal = useLocal('business', 'businessAt');
+    const biz = clone(businessLocal ? local.business : remote.business);
+    const highest = Math.max(0, ...merged.map(quoteNum));
+    biz.nextNumber = Math.max(Math.floor(num(biz.nextNumber)) || 1, highest + 1);
+    return {
+      settings: settingsLocal ? local.settings : remote.settings,
+      settingsAt: settingsLocal ? local.settingsAt : remote.settingsAt,
+      business: biz,
+      businessAt: businessLocal ? local.businessAt : remote.businessAt,
+      quotes: merged,
+    };
+  }
+  const localDoc = () => ({ settings, settingsAt: syncState.settingsAt, business, businessAt: syncState.businessAt, quotes });
+
+  function applyDoc(doc) {
+    syncApplying = true;
+    try {
+      saveJSON(KEYS.settings, doc.settings);
+      saveJSON(KEYS.business, doc.business);
+      saveJSON(KEYS.quotes, doc.quotes);
+      settings = loadSettings();
+      business = loadBusiness();
+      quotes = loadJSON(KEYS.quotes, []);
+      syncState.settingsAt = doc.settingsAt || 0;
+      syncState.businessAt = doc.businessAt || 0;
+      syncState.bizSig = bizSig(business);
+      relinkJobFilaments();
+      renderSettings();
+      renderJobFilaments();
+      jobChanged();
+      renderHistory();
+      renderLibrary();
+    } finally { syncApplying = false; }
+  }
+
+  class SyncError extends Error {
+    constructor(message, signedOut = false) { super(message); this.signedOut = signedOut; }
+  }
+  async function syncFetch(path, { method = 'GET', body, token, prefer } = {}) {
+    const headers = { apikey: syncState.key, 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = 'Bearer ' + token;
+    if (prefer) headers.Prefer = prefer;
+    let res;
+    try { res = await fetch(syncState.url + path, { method, headers, body: body && JSON.stringify(body) }); }
+    catch { throw new SyncError('Could not reach Supabase. It will sync when you are back online.'); }
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+    if (!res.ok) {
+      const msg = (data && (data.msg || data.message || data.error_description || data.error)) || `Supabase answered ${res.status}.`;
+      const err = new SyncError(msg);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+  function keepSession(data) {
+    syncState.session = {
+      access: data.access_token, refresh: data.refresh_token,
+      expiresAt: Date.now() + (num(data.expires_in) || 3600) * 1000,
+      userId: data.user && data.user.id,
+    };
+    saveSyncState();
+  }
+  async function accessToken() {
+    const s = syncState.session;
+    if (Date.now() < s.expiresAt - 60000) return s.access;
+    try {
+      keepSession(await syncFetch('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: s.refresh } }));
+    } catch (err) {
+      if (err.status >= 400 && err.status < 500) throw new SyncError('You were signed out. Sign in again to keep syncing.', true);
+      throw err;
+    }
+    return syncState.session.access;
+  }
+
+  async function syncNow({ manual = false } = {}) {
+    if (!syncState.session) return;
+    if (syncRunning) { syncAgain = true; return; }
+    syncRunning = true;
+    clearTimeout(syncTimer);
+    setSyncStatus('Syncing…');
+    try {
+      const token = await accessToken();
+      const uidq = encodeURIComponent(syncState.session.userId);
+      const rows = await syncFetch(`/rest/v1/pricer_data?select=data&user_id=eq.${uidq}`, { token });
+      const remote = rows && rows[0] ? rows[0].data : null;
+      const local = localDoc();
+      if (!syncState.lastSync) local.settingsAt = local.businessAt = 0;
+      const merged = mergeDocs(local, remote, syncState.baseIds);
+      const same = (a, b) => stableJSON(a) === stableJSON(b);
+      const changedHere = !same(merged, mergeDocs(local, null));
+      if (changedHere) applyDoc(merged);
+      if (!remote || !same(merged, { settings: remote.settings, settingsAt: remote.settingsAt, business: remote.business, businessAt: remote.businessAt, quotes: remote.quotes })) {
+        await syncFetch('/rest/v1/pricer_data?on_conflict=user_id', {
+          method: 'POST', token, prefer: 'resolution=merge-duplicates,return=minimal',
+          body: { user_id: syncState.session.userId, data: merged, updated_at: new Date().toISOString() },
+        });
+      }
+      syncState.baseIds = merged.quotes.map(q => q.id);
+      syncState.lastSync = Date.now();
+      saveSyncState();
+      setSyncStatus('');
+      if (changedHere && !manual) toast('Updated from your other device');
+      else if (manual) toast('Synced');
+    } catch (err) {
+      if (err.signedOut) { syncState.session = null; saveSyncState(); }
+      setSyncStatus(err.message || 'Sync failed.', true);
+      if (manual) toast('Could not sync');
+    } finally {
+      syncRunning = false;
+      renderSync();
+      if (syncAgain) { syncAgain = false; scheduleSync(300); }
+    }
+  }
+
+  function setSyncStatus(message, error = false) {
+    const el = $('#syncStatus');
+    el.textContent = message;
+    el.classList.toggle('error', error);
+  }
+  function renderSync() {
+    const on = !!(syncState && syncState.session);
+    $('#syncSignedOut').hidden = on;
+    $('#syncSignedIn').hidden = !on;
+    if (on) {
+      const when = syncState.lastSync ? new Date(syncState.lastSync).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'not yet';
+      $('#syncWho').textContent = `Signed in as ${syncState.email}. Last synced: ${when}.`;
+    } else {
+      $('#syncUrl').value = syncState.url || '';
+      $('#syncKey').value = syncState.key || '';
+      $('#syncEmail').value = syncState.email || '';
+    }
+  }
+
+  async function signIn() {
+    const url = $('#syncUrl').value.trim().replace(/\/+$/, '');
+    const key = $('#syncKey').value.trim();
+    const email = $('#syncEmail').value.trim();
+    const password = $('#syncPassword').value;
+    if (!/^https:\/\/[^/\s]+$/.test(url)) return setSyncStatus('Enter the project URL, like https://xxxx.supabase.co', true);
+    if (!key || !email || !password) return setSyncStatus('Fill in the key, email and password.', true);
+    Object.assign(syncState, { url, key, email });
+    saveSyncState();
+    const btn = $('#syncSignIn');
+    btn.disabled = true;
+    setSyncStatus('Signing in…');
+    try {
+      keepSession(await syncFetch('/auth/v1/token?grant_type=password', { method: 'POST', body: { email, password } }));
+      $('#syncPassword').value = '';
+      renderSync();
+      await syncNow({ manual: true });
+    } catch (err) {
+      setSyncStatus(err.status === 400 ? 'Wrong email or password.' : err.message, true);
+    } finally { btn.disabled = false; }
+  }
+
+  $('#syncSignIn').addEventListener('click', signIn);
+  $('#syncPassword').addEventListener('keydown', e => { if (e.key === 'Enter') signIn(); });
+  $('#syncNow').addEventListener('click', () => syncNow({ manual: true }));
+  $('#syncSignOut').addEventListener('click', e => {
+    confirmClick(e.currentTarget, 'Sign out?', () => {
+      syncState.session = null;
+      saveSyncState();
+      setSyncStatus('Signed out. Your data stays on this device.');
+      renderSync();
+    });
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!syncState.session) return;
+    if (document.visibilityState === 'visible') syncNow();
+    else if (syncTimer) syncNow(); // push a pending change before the app is put away
+  });
+  window.addEventListener('online', () => syncNow());
 
   /* ---------------- pricing ---------------- */
   function wearPerHour(s) {
@@ -2973,6 +3233,9 @@ Fill in:
   renderSettings();
   renderSummary();
   renderHistory();
+  loadSyncState();
+  renderSync();
+  syncNow();
 
   // The tab highlight is placed first and only then allowed to animate, so it does not slide in on load.
   moveThumb();
