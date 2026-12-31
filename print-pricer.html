@@ -2254,33 +2254,41 @@ Fill in:
     $('#apiKey').focus();
   });
 
-  // With an API key, Claude reads the picture; without one, it is read for free on this device.
+  // Every picture is read for free on this device first. Only when that finds no complete
+  // result (no filament table or no print time, e.g. a phone photo of a screen) and an API key
+  // is saved does the picture go to Claude, which uses credit.
   async function readPhoto(file) {
     showImportError('');
     clearImport();
-    const viaClaude = Boolean(getApiKey());
     const job = {
       fileName: file.name || 'Pasted picture', thumb: URL.createObjectURL(file), controller: new AbortController(),
-      status: viaClaude ? 'Claude usually takes 10 to 30 seconds.' : 'Getting the free reader ready. The first time, it downloads a few MB.',
+      status: 'Getting the free reader ready. The first time, it downloads a few MB.',
     };
     photoJob = job;
     photoDrop.setAttribute('aria-busy', 'true');
     renderImport();
 
-    let plate, notes = '';
+    let plate, notes = '', reader = 'device';
     try {
-      if (viaClaude) {
+      let deviceError = null;
+      try { plate = await readOnDevice(job); }
+      catch (err) { deviceError = err; }
+      if (photoJob !== job) return; // cancelled, or replaced by another picture
+      const complete = plate && plate.filaments.length && plate.seconds;
+      if (!complete && getApiKey()) {
+        setPhotoStatus(job, 'The free reader could not read it all, so Claude is reading it. This usually takes 10 to 30 seconds.');
         const reading = await askClaude(await prepareImage(file, job.thumb), job.controller.signal);
         plate = plateFromReading(reading, job.thumb);
         notes = String(reading.notes || '').trim().slice(0, 300);
-      } else {
-        plate = await readOnDevice(job);
+        reader = 'claude';
+      } else if (deviceError) {
+        throw deviceError;
       }
     } catch (err) {
       if (photoJob !== job) return; // cancelled, or replaced by another picture
       cancelPhoto();
       renderImport();
-      if (err instanceof PhotoError) showImportError(err.message, err.keyLink);
+      if (err instanceof PhotoError) showImportError(err.message, err.keyLink && !getApiKey());
       else showImportError('Something went wrong while reading the picture. Try again.');
       return;
     }
@@ -2289,7 +2297,7 @@ Fill in:
     // The thumbnail now belongs to the imported result, which frees it when cleared.
     photoJob = null;
     photoDrop.removeAttribute('aria-busy');
-    imported = { source: 'photo', reader: viaClaude ? 'claude' : 'device', fileName: job.fileName, plates: [plate], selection: 1, notes };
+    imported = { source: 'photo', reader, fileName: job.fileName, plates: [plate], selection: 1, notes };
     applyImportSelection();
     renderImport();
   }
